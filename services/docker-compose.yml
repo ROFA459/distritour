@@ -1,0 +1,63 @@
+x-env: &env
+  DB_HOST: postgres
+  CONSUL_URL: http://consul:8500
+  RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: distritour
+      POSTGRES_PASSWORD: distritour
+    volumes:
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "distritour", "-d", "livreur"]
+      interval: 3s
+      retries: 20
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    ports: ["5672:5672", "15672:15672"]
+
+  consul:
+    image: hashicorp/consul:1.21
+    command: agent -dev -client=0.0.0.0
+    ports: ["8500:8500"]          # http://localhost:8500
+
+  traefik:
+    image: traefik:v3.5
+    command:
+      - --entrypoints.web.address=:80
+      - --providers.consulcatalog.endpoint.address=consul:8500
+      - --providers.consulcatalog.exposedbydefault=false
+      - --api.insecure=true       # dashboard, dev only
+    ports: ["8088:80", "8080:8080"]
+    depends_on: [consul]
+
+  auth:
+    build: {context: ., args: {SERVICE: auth_service}}
+    environment: {<<: *env, SERVICE_NAME: auth}
+    depends_on: {postgres: {condition: service_healthy}, consul: {condition: service_started}}
+
+  client:
+    build: {context: ., args: {SERVICE: client_service}}
+    image: distritour-client
+    environment: {<<: *env, SERVICE_NAME: client}
+    depends_on: {postgres: {condition: service_healthy}, consul: {condition: service_started}}
+
+  worker:
+    image: distritour-client
+    command: python -u manage.py worker
+    environment: *env
+    depends_on: [client, rabbitmq]
+    restart: on-failure
+
+  livreur:
+    build: {context: ., args: {SERVICE: livreur_service}}
+    environment: {<<: *env, SERVICE_NAME: livreur}
+    depends_on: {postgres: {condition: service_healthy}, consul: {condition: service_started}}
+
+volumes:
+  pgdata:
