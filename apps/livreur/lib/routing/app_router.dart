@@ -1,3 +1,4 @@
+import 'package:distritour_shared/core/config/app_config.dart';
 import 'package:distritour_shared/core/routing/app_routes.dart';
 import 'package:distritour_shared/features/auth/presentation/screens/login_screen.dart';
 import 'package:distritour_shared/features/auth/presentation/screens/register_screen.dart';
@@ -14,7 +15,8 @@ import '../features/tours/presentation/screens/tour_detail_screen.dart';
 import '../features/tours/presentation/screens/tour_list_screen.dart';
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
-final GlobalKey<NavigatorState> _shellNavigatorKey = GlobalKey<NavigatorState>();
+final GlobalKey<NavigatorState> _shellNavigatorKey =
+    GlobalKey<NavigatorState>();
 
 final GoRouter appRouter = GoRouter(
   navigatorKey: _rootNavigatorKey,
@@ -26,15 +28,18 @@ final GoRouter appRouter = GoRouter(
     ),
     GoRoute(
       path: AppRoutes.login,
-      builder: (context, state) => const LoginScreen(expectedRole: UserRole.driver),
+      builder: (context, state) =>
+          const LoginScreen(expectedRole: UserRole.driver),
     ),
     GoRoute(
       path: AppRoutes.register,
-      builder: (context, state) => const RegisterScreen(appRole: UserRole.driver),
+      builder: (context, state) =>
+          const RegisterScreen(appRole: UserRole.driver),
     ),
     ShellRoute(
       navigatorKey: _shellNavigatorKey,
-      builder: (context, state, child) => MainLayout(child: child),
+      builder: (context, state, child) =>
+          MainLayout(appType: AppType.driver, child: child),
       routes: [
         GoRoute(
           path: AppRoutes.home,

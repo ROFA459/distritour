@@ -22,8 +22,8 @@ class MainLayout extends StatelessWidget {
     final String location = GoRouterState.of(context).uri.toString();
     if (location.startsWith(AppRoutes.home)) return 0;
     if (location.startsWith(AppRoutes.tours)) return 1;
+    if (location.startsWith(AppRoutes.settings)) return 2;
     if (location.startsWith(AppRoutes.profile)) return 3;
-    if (location.startsWith(AppRoutes.settings)) return 3;
     return 0;
   }
 
@@ -33,8 +33,12 @@ class MainLayout extends StatelessWidget {
         context.go(AppRoutes.home);
         break;
       case 1:
-      case 2:
         context.go(AppRoutes.tours);
+        break;
+      case 2:
+        context.go(
+          appType == AppType.driver ? AppRoutes.settings : AppRoutes.tours,
+        );
         break;
       case 3:
         context.go(AppRoutes.profile);
@@ -132,18 +136,18 @@ class MainLayout extends StatelessWidget {
                       left: selectedIndex * itemWidth,
                       top: 0,
                       width: itemWidth,
-                      height: 3.h,
+                      height: 2.h,
                       child: Container(
                         decoration: BoxDecoration(
                           color: indicatorColor,
                           borderRadius: BorderRadius.vertical(
-                            bottom: Radius.circular(3.r),
+                            bottom: Radius.circular(2.r),
                           ),
                           boxShadow: [
                             BoxShadow(
-                              color: indicatorColor.withValues(alpha: 0.38),
-                              blurRadius: 8.r,
-                              spreadRadius: 1.r,
+                              color: indicatorColor.withValues(alpha: 0.28),
+                              blurRadius: 5.r,
+                              spreadRadius: 0,
                             ),
                           ],
                         ),
@@ -159,7 +163,9 @@ class MainLayout extends StatelessWidget {
                             selected: selected,
                             child: InkWell(
                               onTap: () => _onItemTapped(index, context),
-                              splashColor: AppColors.orange.withValues(alpha: 0.10),
+                              splashColor: AppColors.orange.withValues(
+                                alpha: 0.10,
+                              ),
                               highlightColor: Colors.transparent,
                               child: AnimatedContainer(
                                 duration: const Duration(milliseconds: 220),
@@ -171,7 +177,9 @@ class MainLayout extends StatelessWidget {
                                   children: [
                                     AnimatedScale(
                                       scale: selected ? 1.12 : 1,
-                                      duration: const Duration(milliseconds: 220),
+                                      duration: const Duration(
+                                        milliseconds: 220,
+                                      ),
                                       curve: Curves.easeOutBack,
                                       child: SvgPicture.asset(
                                         svgIcons[index],
@@ -188,7 +196,9 @@ class MainLayout extends StatelessWidget {
                                     ),
                                     SizedBox(height: 4.h),
                                     AnimatedDefaultTextStyle(
-                                      duration: const Duration(milliseconds: 220),
+                                      duration: const Duration(
+                                        milliseconds: 220,
+                                      ),
                                       style: AppTextStyles.caption.copyWith(
                                         fontSize: 10.sp,
                                         color: selected
