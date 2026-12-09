@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'core/config/app_config.dart';
 import 'core/routing/app_routes.dart';
@@ -21,7 +22,7 @@ class MainLayout extends StatelessWidget {
     final String location = GoRouterState.of(context).uri.toString();
     if (location.startsWith(AppRoutes.home)) return 0;
     if (location.startsWith(AppRoutes.tours)) return 1;
-    if (location.startsWith(AppRoutes.profile)) return 2;
+    if (location.startsWith(AppRoutes.profile)) return 3;
     if (location.startsWith(AppRoutes.settings)) return 3;
     return 0;
   }
@@ -32,13 +33,11 @@ class MainLayout extends StatelessWidget {
         context.go(AppRoutes.home);
         break;
       case 1:
+      case 2:
         context.go(AppRoutes.tours);
         break;
-      case 2:
-        context.go(AppRoutes.profile);
-        break;
       case 3:
-        context.go(AppRoutes.settings);
+        context.go(AppRoutes.profile);
         break;
     }
   }
@@ -47,13 +46,35 @@ class MainLayout extends StatelessWidget {
   Widget build(BuildContext context) {
     final selectedIndex = _getSelectedIndex(context);
     final isDriver = appType == AppType.driver;
-    final activeColor = isDriver ? AppColors.clientPrimary : AppColors.merchantPrimary;
+
+    final labels = isDriver
+        ? const <String>['Accueil', 'Tournées', 'Stats', 'Profil']
+        : const <String>['Accueil', 'Demandes', 'Stock', 'Profil'];
+
+    final svgIcons = isDriver
+        ? const <String>[
+            'assets/images/icon (4).svg',
+            'assets/images/icon (2).svg',
+            'assets/images/icon (3).svg',
+            'assets/images/icon (7).svg',
+          ]
+        : const <String>[
+            'assets/images/icon (4).svg',
+            'assets/images/icon (5).svg',
+            'assets/images/icon (6).svg',
+            'assets/images/icon (7).svg',
+          ];
+
+    const indicatorColor = AppColors.orange;
+    const selectedColor = AppColors.nightBrown;
 
     return Scaffold(
       appBar: PreferredSize(
         preferredSize: Size.fromHeight(40.h),
         child: Container(
-          color: isDriver ? AppColors.clientPrimaryDark : AppColors.merchantPrimaryDark,
+          color: isDriver
+              ? AppColors.clientPrimaryDark
+              : AppColors.merchantPrimaryDark,
           padding: EdgeInsets.symmetric(horizontal: 16.w),
           child: SafeArea(
             bottom: false,
@@ -61,8 +82,13 @@ class MainLayout extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  isDriver ? '🚚 APPLICATION LIVREUR' : '🏪 APPLICATION COMMERÇANT',
-                  style: AppTextStyles.caption.copyWith(color: Colors.white, fontWeight: FontWeight.bold),
+                  isDriver
+                      ? '🚚 APPLICATION LIVREUR'
+                      : '🏪 APPLICATION COMMERÇANT',
+                  style: AppTextStyles.caption.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 Container(
                   padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 2.h),
@@ -72,7 +98,10 @@ class MainLayout extends StatelessWidget {
                   ),
                   child: Text(
                     isDriver ? 'Mode Bleu' : 'Mode Indigo',
-                    style: AppTextStyles.caption.copyWith(color: Colors.white, fontSize: 10.sp),
+                    style: AppTextStyles.caption.copyWith(
+                      color: Colors.white,
+                      fontSize: 10.sp,
+                    ),
                   ),
                 ),
               ],
@@ -80,69 +109,110 @@ class MainLayout extends StatelessWidget {
           ),
         ),
       ),
-      body: SafeArea(
-        top: false,
-        child: child,
-      ),
+      body: SafeArea(top: false, child: child),
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
-          border: Border(
-            top: BorderSide(color: AppColors.border, width: 1),
-          ),
+          color: AppColors.surface,
+          border: Border(top: BorderSide(color: AppColors.border, width: 1)),
         ),
-        child: BottomNavigationBar(
-          currentIndex: selectedIndex,
-          onTap: (index) => _onItemTapped(index, context),
-          backgroundColor: AppColors.surface,
-          selectedItemColor: activeColor,
-          unselectedItemColor: AppColors.textSecondary,
-          type: BottomNavigationBarType.fixed,
-          elevation: 0,
-          items: isDriver
-              ? const [
-                  BottomNavigationBarItem(
-                    icon: Icon(Icons.dashboard_outlined),
-                    activeIcon: Icon(Icons.dashboard),
-                    label: 'Accueil',
-                  ),
-                  BottomNavigationBarItem(
-                    icon: Icon(Icons.alt_route_outlined),
-                    activeIcon: Icon(Icons.alt_route),
-                    label: 'Tournées',
-                  ),
-                  BottomNavigationBarItem(
-                    icon: Icon(Icons.person_outline),
-                    activeIcon: Icon(Icons.person),
-                    label: 'Profil',
-                  ),
-                  BottomNavigationBarItem(
-                    icon: Icon(Icons.settings_outlined),
-                    activeIcon: Icon(Icons.settings),
-                    label: 'Paramètres',
-                  ),
-                ]
-              : const [
-                  BottomNavigationBarItem(
-                    icon: Icon(Icons.dashboard_outlined),
-                    activeIcon: Icon(Icons.dashboard),
-                    label: 'Accueil',
-                  ),
-                  BottomNavigationBarItem(
-                    icon: Icon(Icons.local_shipping_outlined),
-                    activeIcon: Icon(Icons.local_shipping),
-                    label: 'Expéditions',
-                  ),
-                  BottomNavigationBarItem(
-                    icon: Icon(Icons.storefront_outlined),
-                    activeIcon: Icon(Icons.storefront),
-                    label: 'Boutique',
-                  ),
-                  BottomNavigationBarItem(
-                    icon: Icon(Icons.settings_outlined),
-                    activeIcon: Icon(Icons.settings),
-                    label: 'Paramètres',
-                  ),
-                ],
+        child: SafeArea(
+          top: false,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final itemWidth = constraints.maxWidth / labels.length;
+
+              return SizedBox(
+                height: 68.h,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    AnimatedPositioned(
+                      duration: const Duration(milliseconds: 280),
+                      curve: Curves.easeOutCubic,
+                      left: selectedIndex * itemWidth,
+                      top: 0,
+                      width: itemWidth,
+                      height: 3.h,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: indicatorColor,
+                          borderRadius: BorderRadius.vertical(
+                            bottom: Radius.circular(3.r),
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: indicatorColor.withValues(alpha: 0.38),
+                              blurRadius: 8.r,
+                              spreadRadius: 1.r,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Row(
+                      children: List.generate(labels.length, (index) {
+                        final selected = selectedIndex == index;
+
+                        return Expanded(
+                          child: Semantics(
+                            button: true,
+                            selected: selected,
+                            child: InkWell(
+                              onTap: () => _onItemTapped(index, context),
+                              splashColor: AppColors.orange.withValues(alpha: 0.10),
+                              highlightColor: Colors.transparent,
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 220),
+                                curve: Curves.easeOut,
+                                padding: EdgeInsets.only(top: 8.h),
+                                alignment: Alignment.center,
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    AnimatedScale(
+                                      scale: selected ? 1.12 : 1,
+                                      duration: const Duration(milliseconds: 220),
+                                      curve: Curves.easeOutBack,
+                                      child: SvgPicture.asset(
+                                        svgIcons[index],
+                                        package: 'distritour_shared',
+                                        width: 22.r,
+                                        height: 22.r,
+                                        colorFilter: ColorFilter.mode(
+                                          selected
+                                              ? selectedColor
+                                              : AppColors.textSecondary,
+                                          BlendMode.srcIn,
+                                        ),
+                                      ),
+                                    ),
+                                    SizedBox(height: 4.h),
+                                    AnimatedDefaultTextStyle(
+                                      duration: const Duration(milliseconds: 220),
+                                      style: AppTextStyles.caption.copyWith(
+                                        fontSize: 10.sp,
+                                        color: selected
+                                            ? selectedColor
+                                            : AppColors.textSecondary,
+                                        fontWeight: selected
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
+                                      ),
+                                      child: Text(labels[index]),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      }),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
         ),
       ),
     );

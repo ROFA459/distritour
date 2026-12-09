@@ -35,4 +35,3 @@ class Command(BaseCommand):
             Produit.objects.get_or_create(nom=nom, defaults={'prix': prix, 'disponible': disponible})
 
         self.stdout.write(self.style.SUCCESS('Données de démonstration créées.'))
-
