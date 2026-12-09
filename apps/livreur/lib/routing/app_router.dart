@@ -15,8 +15,7 @@ import '../features/tours/presentation/screens/tour_detail_screen.dart';
 import '../features/tours/presentation/screens/tour_list_screen.dart';
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
-final GlobalKey<NavigatorState> _shellNavigatorKey =
-    GlobalKey<NavigatorState>();
+final GlobalKey<NavigatorState> _shellNavigatorKey = GlobalKey<NavigatorState>();
 
 final GoRouter appRouter = GoRouter(
   navigatorKey: _rootNavigatorKey,
@@ -28,13 +27,11 @@ final GoRouter appRouter = GoRouter(
     ),
     GoRoute(
       path: AppRoutes.login,
-      builder: (context, state) =>
-          const LoginScreen(expectedRole: UserRole.driver),
+      builder: (context, state) => const LoginScreen(expectedRole: UserRole.driver),
     ),
     GoRoute(
       path: AppRoutes.register,
-      builder: (context, state) =>
-          const RegisterScreen(appRole: UserRole.driver),
+      builder: (context, state) => const RegisterScreen(appRole: UserRole.driver),
     ),
     ShellRoute(
       navigatorKey: _shellNavigatorKey,

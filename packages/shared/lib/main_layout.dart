@@ -37,7 +37,9 @@ class MainLayout extends StatelessWidget {
         break;
       case 2:
         context.go(
-          appType == AppType.driver ? AppRoutes.settings : AppRoutes.tours,
+          appType == AppType.driver
+              ? AppRoutes.settings
+              : AppRoutes.tours,
         );
         break;
       case 3:
@@ -163,9 +165,7 @@ class MainLayout extends StatelessWidget {
                             selected: selected,
                             child: InkWell(
                               onTap: () => _onItemTapped(index, context),
-                              splashColor: AppColors.orange.withValues(
-                                alpha: 0.10,
-                              ),
+                              splashColor: AppColors.orange.withValues(alpha: 0.10),
                               highlightColor: Colors.transparent,
                               child: AnimatedContainer(
                                 duration: const Duration(milliseconds: 220),
@@ -177,9 +177,7 @@ class MainLayout extends StatelessWidget {
                                   children: [
                                     AnimatedScale(
                                       scale: selected ? 1.12 : 1,
-                                      duration: const Duration(
-                                        milliseconds: 220,
-                                      ),
+                                      duration: const Duration(milliseconds: 220),
                                       curve: Curves.easeOutBack,
                                       child: SvgPicture.asset(
                                         svgIcons[index],
@@ -196,9 +194,7 @@ class MainLayout extends StatelessWidget {
                                     ),
                                     SizedBox(height: 4.h),
                                     AnimatedDefaultTextStyle(
-                                      duration: const Duration(
-                                        milliseconds: 220,
-                                      ),
+                                      duration: const Duration(milliseconds: 220),
                                       style: AppTextStyles.caption.copyWith(
                                         fontSize: 10.sp,
                                         color: selected
