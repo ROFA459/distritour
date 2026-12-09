@@ -45,7 +45,9 @@ class _LoginScreenState extends State<LoginScreen> {
       context.go(AppRoutes.home);
     } on ApiException catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.message)));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -90,10 +92,9 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   SizedBox(height: 28.h),
                   AppTextField(
-                    label: 'Adresse e-mail',
-                    hint: 'vous@exemple.com',
+                    label: 'Nom d’utilisateur ou adresse e-mail',
+                    hint: 'client1 ou vous@exemple.com',
                     controller: _emailController,
-                    keyboardType: TextInputType.emailAddress,
                   ),
                   SizedBox(height: 18.h),
                   AppTextField(

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:async';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
@@ -22,12 +23,16 @@ class ApiClient {
   );
 
   static const _storage = FlutterSecureStorage();
+  static const _requestTimeout = Duration(seconds: 15);
 
   static Future<String?> get accessToken => _storage.read(key: 'access_token');
 
-  static Future<void> saveTokens(Map<String, dynamic> data) async {
-    await _storage.write(key: 'access_token', value: data['access'] as String);
-    await _storage.write(key: 'refresh_token', value: data['refresh'] as String);
+  static Future<void> saveTokens({
+    required String access,
+    required String refresh,
+  }) async {
+    await _storage.write(key: 'access_token', value: access);
+    await _storage.write(key: 'refresh_token', value: refresh);
   }
 
   static Future<void> logout() async {
@@ -40,28 +45,56 @@ class ApiClient {
     String password, {
     required UserRole expectedRole,
   }) async {
-    final response = await http.post(
-      Uri.parse('$baseUrl/api/accounts/login/'),
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({'username': username, 'password': password}),
-    );
-    final data = await _decode(response);
-    await saveTokens(data);
+    await logout();
+    final trimmedUsername = username.trim();
+    final normalizedUsername = trimmedUsername.contains('@')
+        ? trimmedUsername.toLowerCase()
+        : trimmedUsername;
+
+    late http.Response response;
     try {
-      final user = AppUser.fromJson(await getMe());
-      if (user.role != expectedRole) {
-        throw ApiException('Ce compte n’a pas le rôle requis pour cette application.');
-      }
-    } on ApiException {
-      await logout();
-      rethrow;
-    } on FormatException catch (error) {
-      await logout();
-      throw ApiException(error.message);
+      response = await http
+          .post(
+            Uri.parse('$baseUrl/api/login/'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'username': normalizedUsername,
+              'password': password,
+            }),
+          )
+          .timeout(_requestTimeout);
+    } on TimeoutException {
+      throw ApiException('Le serveur ne répond pas. Vérifiez votre connexion.');
     } on http.ClientException {
-      await logout();
-      rethrow;
+      throw ApiException('Impossible de contacter le serveur.');
+    } catch (_) {
+      throw ApiException('Erreur réseau lors de la connexion.');
     }
+
+    final data = await _decode(response);
+    final AppUser user;
+    try {
+      user = AppUser.fromJson(data);
+    } on FormatException catch (error) {
+      throw ApiException(error.message);
+    }
+    if (user.role != expectedRole) {
+      throw ApiException(
+        'Ce compte n’a pas le rôle requis pour cette application.',
+      );
+    }
+
+    final access = data['access'];
+    final refresh = data['refresh'];
+    if (access is! String ||
+        access.isEmpty ||
+        refresh is! String ||
+        refresh.isEmpty) {
+      throw ApiException(
+        'Le serveur n’a pas retourné les jetons JWT attendus.',
+      );
+    }
+    await saveTokens(access: access, refresh: refresh);
     return data;
   }
 
@@ -72,42 +105,101 @@ class ApiClient {
     required UserRole role,
   }) async {
     final parts = name.trim().split(RegExp(r'\s+'));
-    final response = await http.post(
-      Uri.parse('$baseUrl/api/accounts/register/'),
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({
-        'username': email,
-        'email': email,
-        'password': password,
-        'first_name': parts.isEmpty ? '' : parts.first,
-        'last_name': parts.length > 1 ? parts.sublist(1).join(' ') : '',
-        'role': role.name,
-      }),
-    );
+    final serverRole = switch (role) {
+      UserRole.merchant => 'client',
+      UserRole.driver => 'livreur',
+      _ => throw ApiException('Ce rôle ne peut pas créer de compte.'),
+    };
+
+    late http.Response response;
+    try {
+      response = await http
+          .post(
+            Uri.parse('$baseUrl/api/register/'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'username': email.trim().toLowerCase(),
+              'email': email.trim(),
+              'password': password,
+              'first_name': parts.isEmpty ? '' : parts.first,
+              'last_name': parts.length > 1 ? parts.sublist(1).join(' ') : '',
+              'role': serverRole,
+            }),
+          )
+          .timeout(_requestTimeout);
+    } on TimeoutException {
+      throw ApiException('Le serveur ne répond pas. Vérifiez votre connexion.');
+    } on http.ClientException {
+      throw ApiException('Impossible de contacter le serveur.');
+    } catch (_) {
+      throw ApiException('Erreur réseau lors de l’inscription.');
+    }
+
     final data = await _decode(response);
-    await login(email, password, expectedRole: role);
+    await login(email.trim().toLowerCase(), password, expectedRole: role);
     return data;
   }
 
   static Future<Map<String, dynamic>> getMe() async {
-    return get('/api/accounts/me/');
+    final token = await accessToken;
+    if (token == null) throw ApiException('Aucune session active.');
+    try {
+      final parts = token.split('.');
+      if (parts.length != 3) throw const FormatException();
+      final payload = utf8.decode(
+        base64Url.decode(base64Url.normalize(parts[1])),
+      );
+      return jsonDecode(payload) as Map<String, dynamic>;
+    } on FormatException {
+      await logout();
+      throw ApiException(
+        'Le jeton de session est invalide. Veuillez vous reconnecter.',
+      );
+    } on TypeError {
+      await logout();
+      throw ApiException(
+        'Le jeton de session est invalide. Veuillez vous reconnecter.',
+      );
+    }
   }
 
   static Future<Map<String, dynamic>> get(String path) async {
-    final response = await http.get(
-      Uri.parse('$baseUrl$path'),
-      headers: await _headers(),
-    );
+    await _ensureAccessTokenIsValid();
+    final response = await http
+        .get(Uri.parse('$baseUrl$path'), headers: await _headers())
+        .timeout(_requestTimeout);
+    if (response.statusCode == 401) await logout();
     return _decode(response);
   }
 
-  static Future<Map<String, dynamic>> post(String path, Map<String, dynamic> body) async {
-    final response = await http.post(
-      Uri.parse('$baseUrl$path'),
-      headers: await _headers(),
-      body: jsonEncode(body),
-    );
+  static Future<Map<String, dynamic>> post(
+    String path,
+    Map<String, dynamic> body,
+  ) async {
+    await _ensureAccessTokenIsValid();
+    final response = await http
+        .post(
+          Uri.parse('$baseUrl$path'),
+          headers: await _headers(),
+          body: jsonEncode(body),
+        )
+        .timeout(_requestTimeout);
+    if (response.statusCode == 401) await logout();
     return _decode(response);
+  }
+
+  static Future<void> _ensureAccessTokenIsValid() async {
+    final token = await accessToken;
+    if (token == null) {
+      throw ApiException('Veuillez vous connecter pour continuer.');
+    }
+    final claims = await getMe();
+    final expiry = claims['exp'];
+    if (expiry is! num ||
+        DateTime.now().millisecondsSinceEpoch >= expiry * 1000) {
+      await logout();
+      throw ApiException('Votre session a expiré. Veuillez vous reconnecter.');
+    }
   }
 
   static Future<Map<String, dynamic>> _decode(http.Response response) async {
@@ -115,15 +207,17 @@ class ApiClient {
     try {
       data = jsonDecode(response.body) as Map<String, dynamic>;
     } catch (_) {
-      throw ApiException('Réponse invalide du serveur (${response.statusCode}).');
+      throw ApiException(
+        'Réponse invalide du serveur (${response.statusCode}).',
+      );
     }
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
       final detail = data['detail'];
       if (detail is String) throw ApiException(detail);
-      throw ApiException(data.entries
-          .map((entry) => '${entry.key}: ${entry.value}')
-          .join('\n'));
+      throw ApiException(
+        data.entries.map((entry) => '${entry.key}: ${entry.value}').join('\n'),
+      );
     }
     return data;
   }

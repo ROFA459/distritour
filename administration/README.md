@@ -36,6 +36,29 @@ L'interface d'administration est disponible sur
 
 Les routes catalogue nécessitent `Authorization: Bearer <access>`.
 
+Création de compte (sans authentification) :
+
+```http
+POST http://127.0.0.1:8001/api/register/
+Content-Type: application/json
+
+{
+  "username": "commerce@example.com",
+  "email": "commerce@example.com",
+  "password": "UnMotDePasseSolide2026!",
+  "first_name": "Mon",
+  "last_name": "Commerce",
+  "role": "client"
+}
+```
+
+Le rôle `client` est utilisé par l’application Commerçant et `livreur` par
+l’application Livreur. Les rôles administrateur ne sont pas acceptés. En cas
+de succès, la route retourne HTTP 201 et les données publiques du compte;
+Flutter se connecte ensuite sur `/api/login/` pour obtenir les jetons JWT.
+Les noms d’utilisateur et adresses e-mail doivent être uniques; les mots de
+passe respectent les validateurs Django configurés.
+
 Connexion :
 
 ```http

@@ -8,9 +8,15 @@ class AppUser {
   factory AppUser.fromJson(Map<String, dynamic> json) {
     final value = json['role'];
     if (value is String) {
-      for (final role in UserRole.values) {
-        if (role.name == value) return AppUser(role: role);
-      }
+      final role = switch (value) {
+        'client' => UserRole.merchant,
+        'livreur' => UserRole.driver,
+        'merchant' => UserRole.merchant,
+        'driver' => UserRole.driver,
+        'admin' => UserRole.admin,
+        _ => null,
+      };
+      if (role != null) return AppUser(role: role);
     }
     throw const FormatException('Le rôle du compte est absent ou invalide.');
   }
