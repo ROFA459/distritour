@@ -1,0 +1,30 @@
+name: distritour_shared
+description: Shared Flutter code for the DistriTour client and delivery apps.
+publish_to: none
+version: 1.0.0
+
+environment:
+  sdk: ^3.12.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  flutter_svg: ^2.5.1
+  flutter_secure_storage: ^9.2.4
+  flutter_screenutil: ^5.9.3
+  go_router: ^14.8.0
+  google_fonts: ^6.2.1
+  http: ^1.2.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/logo-orange.svg
+    - assets/images/logo-white.svg
