@@ -3,7 +3,15 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 
-enum AppButtonType { primary, secondary, outlined, light, outlinedOnDark }
+enum AppButtonType {
+  primary,
+  secondary,
+  outlined,
+  light,
+  outlinedOnDark,
+  dark,
+  danger,
+}
 
 /// Bouton réutilisable configuré selon la charte DistriTour
 class AppButton extends StatelessWidget {
@@ -114,6 +122,42 @@ class AppButton extends StatelessWidget {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14.r),
               ),
+            ),
+            child: _buildChild(AppColors.white),
+          ),
+        );
+
+      case AppButtonType.dark:
+        return SizedBox(
+          width: width ?? double.infinity,
+          height: effectiveHeight,
+          child: ElevatedButton(
+            onPressed: isLoading ? null : onPressed,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.nightBrown,
+              foregroundColor: AppColors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14.r),
+              ),
+              elevation: 0,
+            ),
+            child: _buildChild(AppColors.white),
+          ),
+        );
+
+      case AppButtonType.danger:
+        return SizedBox(
+          width: width ?? double.infinity,
+          height: effectiveHeight,
+          child: ElevatedButton(
+            onPressed: isLoading ? null : onPressed,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.red,
+              foregroundColor: AppColors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14.r),
+              ),
+              elevation: 0,
             ),
             child: _buildChild(AppColors.white),
           ),

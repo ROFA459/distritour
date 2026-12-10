@@ -21,7 +21,10 @@ class MerchantHomeScreen extends StatelessWidget {
             padding: EdgeInsets.all(16.r),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
-                colors: [AppColors.merchantPrimary, AppColors.merchantPrimaryDark],
+                colors: [
+                  AppColors.merchantPrimary,
+                  AppColors.merchantPrimaryDark,
+                ],
               ),
               borderRadius: BorderRadius.circular(16.r),
             ),
@@ -31,16 +34,30 @@ class MerchantHomeScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Espace Commerçant 🏪', style: AppTextStyles.titleLarge.copyWith(color: Colors.white)),
+                      Text(
+                        'Espace Commerçant 🏪',
+                        style: AppTextStyles.titleLarge.copyWith(
+                          color: Colors.white,
+                        ),
+                      ),
                       SizedBox(height: 4.h),
-                      Text('Gestion du stock, expéditions et demandes de collecte', style: AppTextStyles.bodySmall.copyWith(color: Colors.white70)),
+                      Text(
+                        'Gestion du stock, expéditions et demandes de collecte',
+                        style: AppTextStyles.bodySmall.copyWith(
+                          color: Colors.white70,
+                        ),
+                      ),
                     ],
                   ),
                 ),
                 CircleAvatar(
                   radius: 22.r,
                   backgroundColor: Colors.white24,
-                  child: Icon(Icons.storefront, color: Colors.white, size: 24.sp),
+                  child: Icon(
+                    Icons.storefront,
+                    color: Colors.white,
+                    size: 24.sp,
+                  ),
                 ),
               ],
             ),
@@ -81,10 +98,20 @@ class MerchantHomeScreen extends StatelessWidget {
                   children: [
                     Text('Total Collecté COD', style: AppTextStyles.bodySmall),
                     SizedBox(height: 4.h),
-                    Text('450 000 DZD', style: AppTextStyles.titleLarge.copyWith(color: AppColors.secondary, fontWeight: FontWeight.bold)),
+                    Text(
+                      '450 000 DZD',
+                      style: AppTextStyles.titleLarge.copyWith(
+                        color: AppColors.secondary,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
                   ],
                 ),
-                Icon(Icons.account_balance_wallet_outlined, color: AppColors.secondary, size: 32.sp),
+                Icon(
+                  Icons.account_balance_wallet_outlined,
+                  color: AppColors.secondary,
+                  size: 32.sp,
+                ),
               ],
             ),
           ),
@@ -116,15 +143,25 @@ class MerchantHomeScreen extends StatelessWidget {
           AppCard(
             child: Row(
               children: [
-                Icon(Icons.inventory_2, size: 32.sp, color: AppColors.merchantPrimary),
+                Icon(
+                  Icons.inventory_2,
+                  size: 32.sp,
+                  color: AppColors.merchantPrimary,
+                ),
                 SizedBox(width: 12.w),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Lot Expédition #LOT-882', style: AppTextStyles.titleSmall),
+                      Text(
+                        'Lot Expédition #LOT-882',
+                        style: AppTextStyles.titleSmall,
+                      ),
                       SizedBox(height: 4.h),
-                      Text('5 colis - Dest: Oran & Constantine', style: AppTextStyles.bodySmall),
+                      Text(
+                        '5 colis - Dest: Oran & Constantine',
+                        style: AppTextStyles.bodySmall,
+                      ),
                     ],
                   ),
                 ),
@@ -136,7 +173,10 @@ class MerchantHomeScreen extends StatelessWidget {
                   ),
                   child: Text(
                     'En attente livreur',
-                    style: AppTextStyles.caption.copyWith(color: AppColors.warning, fontWeight: FontWeight.bold),
+                    style: AppTextStyles.caption.copyWith(
+                      color: AppColors.warning,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ],
@@ -159,7 +199,13 @@ class MerchantHomeScreen extends StatelessWidget {
         children: [
           Icon(icon, color: color, size: 28.sp),
           SizedBox(height: 12.h),
-          Text(value, style: AppTextStyles.titleLarge.copyWith(color: color, fontWeight: FontWeight.bold)),
+          Text(
+            value,
+            style: AppTextStyles.titleLarge.copyWith(
+              color: color,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
           SizedBox(height: 4.h),
           Text(title, style: AppTextStyles.bodySmall),
         ],

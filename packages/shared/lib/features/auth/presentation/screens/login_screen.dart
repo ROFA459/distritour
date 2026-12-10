@@ -13,9 +13,14 @@ import '../../../../core/widgets/app_text_field.dart';
 import '../../../../models/app_user.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key, required this.expectedRole});
+  const LoginScreen({
+    super.key,
+    required this.expectedRole,
+    this.showRoleSelector = false,
+  });
 
   final UserRole expectedRole;
+  final bool showRoleSelector;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -24,7 +29,14 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  late UserRole _selectedRole;
   bool _loading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedRole = widget.expectedRole;
+  }
 
   @override
   void dispose() {
@@ -39,10 +51,14 @@ class _LoginScreenState extends State<LoginScreen> {
       await ApiClient.login(
         _emailController.text.trim(),
         _passwordController.text,
-        expectedRole: widget.expectedRole,
+        expectedRole: _selectedRole,
       );
       if (!mounted) return;
-      context.go(AppRoutes.home);
+      context.go(
+        _selectedRole == UserRole.driver
+            ? AppRoutes.distributorRequests
+            : AppRoutes.home,
+      );
     } on ApiException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(
@@ -90,6 +106,33 @@ class _LoginScreenState extends State<LoginScreen> {
                     'Connectez-vous à votre espace DistriTour.',
                     style: AppTextStyles.bodySmall,
                   ),
+                  if (widget.showRoleSelector) ...[
+                    SizedBox(height: 18.h),
+                    Text('Vous êtes', style: AppTextStyles.caption),
+                    SizedBox(height: 8.h),
+                    SizedBox(
+                      width: double.infinity,
+                      child: SegmentedButton<UserRole>(
+                        showSelectedIcon: false,
+                        segments: const [
+                          ButtonSegment(
+                            value: UserRole.merchant,
+                            label: Text('Commerçant'),
+                            icon: Icon(Icons.storefront_outlined),
+                          ),
+                          ButtonSegment(
+                            value: UserRole.driver,
+                            label: Text('Distributeur'),
+                            icon: Icon(Icons.local_shipping_outlined),
+                          ),
+                        ],
+                        selected: {_selectedRole},
+                        onSelectionChanged: (selection) {
+                          setState(() => _selectedRole = selection.first);
+                        },
+                      ),
+                    ),
+                  ],
                   SizedBox(height: 28.h),
                   AppTextField(
                     label: 'Nom d’utilisateur ou adresse e-mail',
@@ -125,7 +168,10 @@ class _LoginScreenState extends State<LoginScreen> {
                     children: [
                       Text('Nouveau ici ? ', style: AppTextStyles.bodySmall),
                       GestureDetector(
-                        onTap: () => context.push(AppRoutes.register),
+                        onTap: () => context.push(
+                          AppRoutes.register,
+                          extra: _selectedRole,
+                        ),
                         child: Text(
                           'Créer un compte',
                           style: AppTextStyles.bodySmall.copyWith(

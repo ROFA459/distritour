@@ -68,26 +68,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
       await Future<void>.delayed(const Duration(milliseconds: 900));
       if (!mounted) return;
 
-      if (_selectedRole == widget.appRole) {
-        context.go(AppRoutes.home);
-      } else {
-        await ApiClient.logout();
-        if (!mounted) return;
-
-        final appName = _selectedRole == UserRole.merchant
-            ? 'DistriTour Commerçant'
-            : 'DistriTour Livreur';
-        context.go(AppRoutes.welcome);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Utilisateur enregistré avec succès. Ouvrez $appName pour vous connecter.',
-            ),
-            backgroundColor: Colors.green,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
+      context.go(
+        _selectedRole == UserRole.driver
+            ? AppRoutes.distributorRequests
+            : AppRoutes.home,
+      );
     } on ApiException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

@@ -19,7 +19,7 @@ class ApiClient {
 
   static const baseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://127.0.0.1:8001',
+    defaultValue: 'http://127.0.0.1:8088',
   );
 
   static const _storage = FlutterSecureStorage();
@@ -55,7 +55,7 @@ class ApiClient {
     try {
       response = await http
           .post(
-            Uri.parse('$baseUrl/api/login/'),
+            Uri.parse('$baseUrl/api/auth/login/'),
             headers: {'Content-Type': 'application/json'},
             body: jsonEncode({
               'username': normalizedUsername,
@@ -115,7 +115,7 @@ class ApiClient {
     try {
       response = await http
           .post(
-            Uri.parse('$baseUrl/api/register/'),
+            Uri.parse('$baseUrl/api/auth/register/'),
             headers: {'Content-Type': 'application/json'},
             body: jsonEncode({
               'username': email.trim().toLowerCase(),

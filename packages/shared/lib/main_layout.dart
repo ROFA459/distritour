@@ -19,11 +19,21 @@ class MainLayout extends StatelessWidget {
   });
 
   int _getSelectedIndex(BuildContext context) {
-    final String location = GoRouterState.of(context).uri.toString();
+    final location = GoRouterState.of(context).uri.toString();
     if (location.startsWith(AppRoutes.home)) return 0;
     if (location.startsWith(AppRoutes.tours)) return 1;
-    if (location.startsWith(AppRoutes.settings)) return 2;
-    if (location.startsWith(AppRoutes.profile)) return 3;
+    if (appType == AppType.merchant && location.startsWith(AppRoutes.stock)) {
+      return 2;
+    }
+    if (appType == AppType.driver && location.startsWith(AppRoutes.settings)) {
+      return 2;
+    }
+    if (appType == AppType.merchant && location.startsWith(AppRoutes.compte)) {
+      return 3;
+    }
+    if (appType == AppType.driver && location.startsWith(AppRoutes.profile)) {
+      return 3;
+    }
     return 0;
   }
 
@@ -37,13 +47,13 @@ class MainLayout extends StatelessWidget {
         break;
       case 2:
         context.go(
-          appType == AppType.driver
-              ? AppRoutes.settings
-              : AppRoutes.tours,
+          appType == AppType.merchant ? AppRoutes.stock : AppRoutes.settings,
         );
         break;
       case 3:
-        context.go(AppRoutes.profile);
+        context.go(
+          appType == AppType.merchant ? AppRoutes.compte : AppRoutes.profile,
+        );
         break;
     }
   }
@@ -84,33 +94,47 @@ class MainLayout extends StatelessWidget {
           padding: EdgeInsets.symmetric(horizontal: 16.w),
           child: SafeArea(
             bottom: false,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  isDriver
-                      ? '🚚 APPLICATION LIVREUR'
-                      : '🏪 APPLICATION COMMERÇANT',
-                  style: AppTextStyles.caption.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                Container(
-                  padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 2.h),
-                  decoration: BoxDecoration(
-                    color: Colors.white24,
-                    borderRadius: BorderRadius.circular(4.r),
-                  ),
-                  child: Text(
-                    isDriver ? 'Mode Bleu' : 'Mode Indigo',
-                    style: AppTextStyles.caption.copyWith(
-                      color: Colors.white,
-                      fontSize: 10.sp,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final compact = constraints.maxWidth < 400;
+                return Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        compact
+                            ? (isDriver ? 'LIVREUR' : 'COMMERÇANT')
+                            : (isDriver
+                                  ? '🚚 APPLICATION LIVREUR'
+                                  : '🏪 APPLICATION COMMERÇANT'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.caption.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-              ],
+                    SizedBox(width: 8.w),
+                    Container(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 6.w,
+                        vertical: 2.h,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white24,
+                        borderRadius: BorderRadius.circular(4.r),
+                      ),
+                      child: Text(
+                        isDriver ? 'Mode Bleu' : 'Mode Indigo',
+                        style: AppTextStyles.caption.copyWith(
+                          color: Colors.white,
+                          fontSize: 10.sp,
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         ),
@@ -165,7 +189,9 @@ class MainLayout extends StatelessWidget {
                             selected: selected,
                             child: InkWell(
                               onTap: () => _onItemTapped(index, context),
-                              splashColor: AppColors.orange.withValues(alpha: 0.10),
+                              splashColor: AppColors.orange.withValues(
+                                alpha: 0.10,
+                              ),
                               highlightColor: Colors.transparent,
                               child: AnimatedContainer(
                                 duration: const Duration(milliseconds: 220),
@@ -177,7 +203,9 @@ class MainLayout extends StatelessWidget {
                                   children: [
                                     AnimatedScale(
                                       scale: selected ? 1.12 : 1,
-                                      duration: const Duration(milliseconds: 220),
+                                      duration: const Duration(
+                                        milliseconds: 220,
+                                      ),
                                       curve: Curves.easeOutBack,
                                       child: SvgPicture.asset(
                                         svgIcons[index],
@@ -194,7 +222,9 @@ class MainLayout extends StatelessWidget {
                                     ),
                                     SizedBox(height: 4.h),
                                     AnimatedDefaultTextStyle(
-                                      duration: const Duration(milliseconds: 220),
+                                      duration: const Duration(
+                                        milliseconds: 220,
+                                      ),
                                       style: AppTextStyles.caption.copyWith(
                                         fontSize: 10.sp,
                                         color: selected
