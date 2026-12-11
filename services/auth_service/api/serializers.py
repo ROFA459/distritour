@@ -4,7 +4,20 @@ from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 from .models import User
 
-PROFIL = ["id", "username", "role", "telephone", "lat", "lng"]
+PROFIL = ["id", "username", "role", "telephone", "langue", "lat", "lng",
+          "nom_commerce", "adresse", "horaires", "vehicule", "capacite", "rayon_km"]
+
+
+def verifier_position(data):
+    lat, lng = data.get("lat"), data.get("lng")
+    if lat is not None and not -90 <= lat <= 90:
+        raise serializers.ValidationError({"lat": "Latitude invalide"})
+    if lng is not None and not -180 <= lng <= 180:
+        raise serializers.ValidationError({"lng": "Longitude invalide"})
+    rayon = data.get("rayon_km")
+    if rayon is not None and not 1 <= rayon <= 50:
+        raise serializers.ValidationError({"rayon_km": "Entre 1 et 50 km"})
+    return data
 
 
 class RegisterSerializer(serializers.ModelSerializer):
@@ -13,6 +26,9 @@ class RegisterSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = PROFIL + ["password"]
+
+    def validate(self, data):
+        return verifier_position(data)
 
     def create(self, data):
         return User.objects.create_user(**data)  # hashes the password
@@ -23,6 +39,9 @@ class ProfilSerializer(serializers.ModelSerializer):
         model = User
         fields = PROFIL
         read_only_fields = ["username", "role"]
+
+    def validate(self, data):
+        return verifier_position(data)
 
 
 class LoginSerializer(TokenObtainPairSerializer):

@@ -32,6 +32,17 @@ migrate_working_dir/
 .pub/
 **/build/
 /coverage/
+**/ephemeral/
+**/.plugin_symlinks/
+**/.gradle/
+*.pdb
+*.dll
+*.so
+*.dylib
+*.apk
+*.jar
+*.bin
+*.lock
 
 # Symbolication related
 app.*.symbols

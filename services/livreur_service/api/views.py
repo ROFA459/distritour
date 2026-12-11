@@ -2,14 +2,18 @@ import os
 import random
 
 import requests
+from django.db import IntegrityError, transaction
+from django.db.models import F
 from rest_framework import viewsets
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import action, api_view, permission_classes
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
 
-from .algo import optimiser, total
-from .models import Stock
-from .serializers import StockSerializer
+from .algo import cout, optimiser
+from .models import Stock, StockMouvement
+from .routing import matrice
+from .serializers import MouvementSerializer, StockSerializer
 
 CLIENT_URL = os.getenv("CLIENT_URL", "http://127.0.0.1:8001")
 CONSUL_URL = os.getenv("CONSUL_URL")
@@ -26,36 +30,99 @@ def adresse_client():
     return f"http://{service['Address']}:{service['Port']}"
 
 
-class EstLivreur(BasePermission):
+class RoleMetier(BasePermission):
+    """Shops and distributors only (admin has no stock)."""
+    roles = ("client", "livreur")
+
     def has_permission(self, request, view):
-        return bool(request.auth) and request.auth["role"] == "livreur"
+        return bool(request.auth) and request.auth["role"] in self.roles
+
+
+class EstLivreur(RoleMetier):
+    roles = ("livreur",)
+
+
+def journaliser(stock, delta, raison=""):
+    StockMouvement.objects.create(stock=stock, delta=delta, quantite_apres=stock.quantite, raison=raison[:100])
 
 
 class StockViewSet(viewsets.ModelViewSet):
     serializer_class = StockSerializer
-    permission_classes = [EstLivreur]
+    permission_classes = [RoleMetier]
 
     def get_queryset(self):
-        return Stock.objects.filter(livreur_id=int(self.request.user.id)).order_by("produit")
+        qs = Stock.objects.filter(owner_id=int(self.request.user.id)).order_by("produit")  # RG15
+        if self.request.query_params.get("faible"):
+            qs = qs.filter(quantite__lte=F("seuil_min"))
+        return qs
 
+    @transaction.atomic
     def perform_create(self, serializer):
-        serializer.save(livreur_id=int(self.request.user.id))
+        owner = int(self.request.user.id)
+        if Stock.objects.filter(owner_id=owner, produit__iexact=serializer.validated_data["produit"]).exists():
+            raise ValidationError({"produit": "Produit déjà enregistré: modifiez-le au lieu de créer un doublon"})
+        stock = serializer.save(owner_id=owner)
+        journaliser(stock, stock.quantite, "création")
+
+    @transaction.atomic
+    def perform_update(self, serializer):
+        avant = serializer.instance.quantite
+        try:
+            stock = serializer.save()
+        except IntegrityError:
+            raise ValidationError({"produit": "Nom déjà utilisé"})
+        if stock.quantite != avant:
+            journaliser(stock, stock.quantite - avant, "modification manuelle")
+
+    @action(detail=True, methods=["post"])
+    def ajuster(self, request, pk=None):
+        """Add / remove quantity after a delivery: {delta: -5, raison: "livraison 12"}."""
+        stock = self.get_object()
+        try:
+            delta = int(request.data["delta"])
+        except (KeyError, ValueError, TypeError):
+            raise ValidationError({"delta": "Entier obligatoire"})
+        with transaction.atomic():
+            # atomic: refuses to go below zero (RG16)
+            if not Stock.objects.filter(pk=stock.pk, quantite__gte=-delta).update(quantite=F("quantite") + delta):
+                raise ValidationError({"delta": "Quantité insuffisante en stock"})
+            stock.refresh_from_db()
+            journaliser(stock, delta, str(request.data.get("raison", "")))
+        return Response(self.get_serializer(stock).data)
+
+    @action(detail=True)
+    def mouvements(self, request, pk=None):
+        return Response(MouvementSerializer(self.get_object().mouvements.order_by("-id"), many=True).data)
 
 
 @api_view(["GET"])
 @permission_classes([EstLivreur])
 def tournee(request):
+    """FP7: optimal visiting order of the accepted requests + comparison with the unoptimised order."""
     try:
-        depart = {k: float(request.query_params[k]) for k in ("lat", "lng")}
+        depart = (float(request.query_params["lat"]), float(request.query_params["lng"]))
     except (KeyError, ValueError):
         return Response({"detail": "lat et lng obligatoires"}, status=400)
+    boucle = request.query_params.get("boucle") in ("1", "true")
     try:
-        # ask client_service for this livreur's accepted orders (same token)
+        # accepted orders of this livreur, asked to client_service with the same token
         r = requests.get(f"{adresse_client()}/api/demandes/acceptees/",
                          headers={"Authorization": request.headers["Authorization"]}, timeout=5)
         r.raise_for_status()
     except requests.RequestException:
         return Response({"detail": "client_service indisponible"}, status=502)
+    demandes = r.json()
 
-    ordre = optimiser(depart, r.json())
-    return Response({"stops": ordre, "distance_km": round(total(depart, ordre), 2)})
+    points = [depart] + [(d["lat"], d["lng"]) for d in demandes]
+    d, source, avertissement = matrice(points)
+    n = len(demandes)
+    ordre, algo = optimiser(d, n, boucle)
+    optimise = cout(d, ordre, boucle)
+    brut = cout(d, list(range(1, n + 1)), boucle)  # order of acceptance
+    return Response({
+        "stops": [demandes[i - 1] for i in ordre],
+        "distance_km": round(optimise, 2),
+        "distance_non_optimisee_km": round(brut, 2),
+        "gain_km": round(max(brut - optimise, 0), 2),
+        "algorithme": algo, "source": source, "boucle": boucle, "avertissement": avertissement,
+    })

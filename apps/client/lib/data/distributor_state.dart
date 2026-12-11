@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:distritour_shared/core/services/api.dart';
 
 import '../models/distributor_models.dart';
 import '../models/merchant_models.dart';

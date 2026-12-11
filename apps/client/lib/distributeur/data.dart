@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:distritour_shared/core/services/api.dart';
 
 /// ─────────────────────────────────────────────────────────────
 /// DONNÉES MOCK (en mémoire). Aucun backend : tout est local.

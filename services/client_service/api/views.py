@@ -1,11 +1,19 @@
+from datetime import timedelta
+
+from django.db import IntegrityError
+from django.db.models import Count, Q
+from django.utils import timezone
 from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import APIException, PermissionDenied
 from rest_framework.response import Response
 
 from .events import publier
-from .models import Demande, Notification
-from .serializers import DemandeSerializer, NotificationSerializer
+from .models import Demande, Evaluation, Notification
+from .serializers import DemandeSerializer, EvaluationSerializer, NotificationSerializer
+from .services import DUREE_EXPIRATION_H, MAX_DEMANDES, distance_km, expirer
+
+ACTIFS = ("acceptee", "en_cours")
 
 
 class Conflit(APIException):
@@ -16,60 +24,161 @@ class Conflit(APIException):
 class DemandeViewSet(viewsets.ModelViewSet):
     serializer_class = DemandeSerializer
 
-    def exiger(self, role):
-        if self.request.auth["role"] != role:
-            raise PermissionDenied(f"Réservé au rôle {role}")
+    # ---------- helpers ----------
+    @property
+    def role(self):
+        return self.request.auth["role"]
 
     @property
     def uid(self):
         return int(self.request.user.id)
 
+    def exiger(self, role):
+        if self.role != role:
+            raise PermissionDenied(f"Réservé au rôle {role}")
+
     def get_queryset(self):
-        qs = Demande.objects.order_by("-created_at")
-        if self.request.auth["role"] == "client":
-            return qs.filter(client_id=self.uid)      # a client sees only his own
-        return qs.filter(statut="en_attente")         # a livreur sees the open ones
+        qs = Demande.objects.prefetch_related("lignes").order_by("-created_at")
+        if self.role == "client":
+            qs = qs.filter(client_id=self.uid)                    # a shop sees only its own
+            statut = self.request.query_params.get("statut")
+            return qs.filter(statut=statut) if statut else qs
+        if self.role == "livreur":
+            return qs.filter(Q(statut="en_attente") | Q(livreur_id=self.uid))
+        return qs.none()
+
+    # ---------- CRUD ----------
+    def list(self, request, *args, **kwargs):
+        expirer()
+        if self.role != "livreur":
+            return super().list(request, *args, **kwargs)
+        # FP4: open requests inside the radius, nearest first
+        try:
+            lat, lng = float(request.query_params["lat"]), float(request.query_params["lng"])
+            rayon = min(max(float(request.query_params.get("rayon", 10)), 1), 50)
+        except (KeyError, ValueError):
+            return Response({"detail": "lat et lng obligatoires"}, status=400)
+        proches = []
+        for d in Demande.objects.filter(statut="en_attente").prefetch_related("lignes"):
+            km = distance_km(lat, lng, d.lat, d.lng)
+            if km <= rayon:
+                d.distance_km = round(km, 2)
+                proches.append(d)
+        proches.sort(key=lambda d: d.distance_km)
+        return Response(self.get_serializer(proches, many=True).data)
 
     def perform_create(self, serializer):
         self.exiger("client")
-        serializer.save(client_id=self.uid)
+        serializer.save(client_id=self.uid, expire_at=timezone.now() + timedelta(hours=DUREE_EXPIRATION_H))
 
     def perform_update(self, serializer):
         self.exiger("client")
-        demande = serializer.instance
-        ouverte = Demande.objects.filter(pk=demande.pk, statut="en_attente")
-        if serializer.validated_data and not ouverte.update(**serializer.validated_data):
-            raise Conflit()
-        demande.refresh_from_db()
+        if not Demande.objects.filter(pk=serializer.instance.pk, statut="en_attente").exists():
+            raise Conflit("Modification impossible après acceptation")
+        serializer.save()
 
     def perform_destroy(self, demande):
+        """DELETE = cancel an open request (kept in the history)."""
         self.exiger("client")
-        supprimees, _ = Demande.objects.filter(pk=demande.pk, statut="en_attente").delete()
-        if not supprimees:
-            raise Conflit()
+        if not Demande.objects.filter(pk=demande.pk, client_id=self.uid, statut="en_attente").update(statut="annulee"):
+            raise Conflit("Utiliser /annuler/ avec un motif après acceptation")
 
+    # ---------- livreur ----------
     @action(detail=False)
     def acceptees(self, request):
         self.exiger("livreur")
-        qs = Demande.objects.filter(livreur_id=self.uid, statut="acceptee")
+        qs = Demande.objects.filter(livreur_id=self.uid, statut__in=ACTIFS).prefetch_related("lignes").order_by("id")
         return Response(self.get_serializer(qs, many=True).data)
 
     @action(detail=True, methods=["post"])
     def accepter(self, request, pk=None):
         self.exiger("livreur")
-        # one atomic UPDATE: only one livreur can win
-        if not Demande.objects.filter(pk=pk, statut="en_attente").update(statut="acceptee", livreur_id=self.uid):
-            raise Conflit()
+        if Demande.objects.filter(livreur_id=self.uid, statut__in=ACTIFS).count() >= MAX_DEMANDES:  # RG6
+            raise Conflit("Limite de capacité atteinte")
+        # RG4: one atomic UPDATE, only one livreur can win
+        if not Demande.objects.filter(pk=pk, statut="en_attente", expire_at__gt=timezone.now()).update(
+                statut="acceptee", livreur_id=self.uid):
+            raise Conflit("Demande déjà prise")
         publier(Demande.objects.get(pk=pk).client_id, f"Votre demande n°{pk} est acceptée")
         return Response({"detail": "Demande acceptée"})
 
     @action(detail=True, methods=["post"])
+    def liberer(self, request, pk=None):
+        """The livreur gives the request back (before the tour starts)."""
+        self.exiger("livreur")
+        if not Demande.objects.filter(pk=pk, statut="acceptee", livreur_id=self.uid).update(
+                statut="en_attente", livreur_id=None):
+            raise Conflit("Libération impossible")
+        publier(Demande.objects.get(pk=pk).client_id, f"Votre demande n°{pk} est de nouveau en attente")
+        return Response({"detail": "Demande libérée"})
+
+    @action(detail=False, methods=["post"])
+    def demarrer(self, request):
+        """Start the tour: every accepted request becomes 'en_cours'."""
+        self.exiger("livreur")
+        ids = list(Demande.objects.filter(livreur_id=self.uid, statut="acceptee").values_list("id", "client_id"))
+        for pk, client_id in ids:
+            if Demande.objects.filter(pk=pk, statut="acceptee", livreur_id=self.uid).update(statut="en_cours"):
+                publier(client_id, f"Le distributeur est parti en tournée (demande n°{pk})")
+        return Response({"demarrees": len(ids)})
+
+    @action(detail=True, methods=["post"])
     def livrer(self, request, pk=None):
         self.exiger("livreur")
-        if not Demande.objects.filter(pk=pk, statut="acceptee", livreur_id=self.uid).update(statut="livree"):
-            raise Conflit()
+        if not Demande.objects.filter(pk=pk, statut__in=ACTIFS, livreur_id=self.uid).update(statut="livree"):
+            raise Conflit("Livraison impossible")
         publier(Demande.objects.get(pk=pk).client_id, f"Votre demande n°{pk} est livrée")
         return Response({"detail": "Demande livrée"})
+
+    # ---------- client ----------
+    @action(detail=True, methods=["post"])
+    def annuler(self, request, pk=None):
+        """RG7: free while open; after acceptance a reason is required and the livreur is told."""
+        self.exiger("client")
+        mine = Demande.objects.filter(pk=pk, client_id=self.uid)
+        if mine.filter(statut="en_attente").update(statut="annulee"):
+            return Response({"detail": "Demande annulée"})
+        motif = str(request.data.get("motif", "")).strip()
+        if not motif:
+            return Response({"detail": "Un motif est obligatoire après acceptation"}, status=400)
+        livreur_id = mine.values_list("livreur_id", flat=True).first()
+        if not mine.filter(statut__in=ACTIFS).update(statut="annulee", motif_annulation=motif[:300]):
+            raise Conflit("Annulation impossible")
+        if livreur_id:
+            publier(livreur_id, f"La demande n°{pk} a été annulée: {motif[:100]}")
+        return Response({"detail": "Demande annulée"})
+
+    # ---------- both ----------
+    @action(detail=False)
+    def historique(self, request):
+        if self.role == "client":
+            qs = Demande.objects.filter(client_id=self.uid, statut__in=("livree", "annulee", "expiree"))
+        else:
+            self.exiger("livreur")
+            qs = Demande.objects.filter(livreur_id=self.uid, statut__in=("livree", "annulee"))
+        return Response(self.get_serializer(qs.prefetch_related("lignes").order_by("-created_at"), many=True).data)
+
+    @action(detail=False)
+    def stats(self, request):
+        """Counters per status (simple dashboard)."""
+        champ = "client_id" if self.role == "client" else "livreur_id"
+        lignes = Demande.objects.filter(**{champ: self.uid}).values("statut").annotate(n=Count("id"))
+        return Response({l["statut"]: l["n"] for l in lignes})
+
+    @action(detail=True, methods=["post"])
+    def evaluer(self, request, pk=None):
+        """FP11 / RG11: after a validated delivery, once per party."""
+        serializer = EvaluationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        d = Demande.objects.filter(pk=pk, statut="livree").first()
+        if not d or self.uid not in (d.client_id, d.livreur_id):
+            raise Conflit("Évaluation possible seulement après une livraison validée")
+        cible = d.livreur_id if self.uid == d.client_id else d.client_id
+        try:
+            serializer.save(demande=d, auteur_id=self.uid, cible_id=cible)
+        except IntegrityError:
+            raise Conflit("Déjà évalué")
+        return Response(serializer.data, status=201)
 
 
 class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
@@ -77,3 +186,10 @@ class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
 
     def get_queryset(self):
         return Notification.objects.filter(user_id=int(self.request.user.id)).order_by("-created_at")
+
+    @action(detail=True, methods=["post"])
+    def lire(self, request, pk=None):
+        n = self.get_object()
+        n.lue = True
+        n.save(update_fields=["lue"])
+        return Response(self.get_serializer(n).data)

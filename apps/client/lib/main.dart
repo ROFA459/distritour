@@ -1,4 +1,5 @@
 import 'package:distritour_shared/core/config/app_config.dart';
+import 'package:distritour_shared/core/services/api.dart';
 import 'package:distritour_shared/distri_tour_app.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';

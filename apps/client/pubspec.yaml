@@ -37,6 +37,7 @@ dependencies:
   flutter_svg: ^2.5.1
   provider: ^6.1.5+1
   url_launcher: ^6.3.3
+  shared_preferences: ^2.5.3
 
 dev_dependencies:
   flutter_test:

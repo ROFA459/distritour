@@ -6,6 +6,7 @@ from api.views import StockViewSet, tournee
 
 router = DefaultRouter()
 router.register("api/stock", StockViewSet, basename="stock")
-urlpatterns = [path("api/tournee/", tournee)] + router.urls
-
-urlpatterns += [path("health/", lambda request: HttpResponse("ok"))]  # checked by Consul
+urlpatterns = [
+    path("api/tournee/", tournee),
+    path("health/", lambda request: HttpResponse("ok")),  # checked by Consul
+] + router.urls

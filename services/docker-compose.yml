@@ -54,6 +54,13 @@ services:
     depends_on: [client, rabbitmq]
     restart: on-failure
 
+  expirer:
+    image: distritour-client
+    command: sh -c "while true; do python manage.py expirer; sleep 60; done"
+    environment: *env
+    depends_on: [client]
+    restart: on-failure
+
   livreur:
     build: {context: ., args: {SERVICE: livreur_service}}
     environment: {<<: *env, SERVICE_NAME: livreur}

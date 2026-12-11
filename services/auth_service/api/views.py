@@ -15,7 +15,8 @@ class Login(TokenObtainPairView):
     serializer_class = LoginSerializer
 
 
-class Me(generics.RetrieveUpdateAPIView):
+class Me(generics.RetrieveUpdateDestroyAPIView):
+    """GET / PATCH the profile, DELETE the account (FC4: deletion on request)."""
     serializer_class = ProfilSerializer
 
     def get_object(self):

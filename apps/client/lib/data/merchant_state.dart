@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:distritour_shared/core/services/api.dart';
 
 import '../models/merchant_models.dart';
 import 'merchant_repositories.dart';

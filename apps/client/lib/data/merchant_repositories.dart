@@ -1,3 +1,4 @@
+import 'package:distritour_shared/core/services/api.dart';
 import '../models/merchant_models.dart';
 
 abstract class DemandeRepository {

@@ -1,0 +1,171 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+
+// عنوان الـ backend (Traefik Gateway). غيّره حسب الجهاز:
+//   Android emulator  -> http://10.0.2.2:8088
+//   Chrome / Windows  -> http://127.0.0.1:8088
+//   تلفون حقيقي       -> http://IP_اللابتوب:8088   (نفس الـ Wi-Fi)
+const baseUrl = String.fromEnvironment(
+  'API_BASE_URL',
+  defaultValue: 'http://10.0.2.2:8088',
+);
+
+class ApiException implements Exception {
+  final int status; // 0 = no connection, 401 = login needed, 409 = conflict
+  final String message;
+  ApiException(this.status, this.message);
+  @override
+  String toString() => message;
+}
+
+/// كل الاتصال مع الـ backend بمكان واحد.
+class Api {
+  static String? token;
+  static String? role; // "client" or "livreur"
+  static int? userId;
+
+  // ---------- session (survives app restart) ----------
+  static Future<void> chargerSession() async {
+    final p = await SharedPreferences.getInstance();
+    token = p.getString('token');
+    role = p.getString('role');
+    userId = p.getInt('userId');
+  }
+
+  static Future<void> _sauverSession() async {
+    final p = await SharedPreferences.getInstance();
+    if (token == null) {
+      await p.clear();
+    } else {
+      await p.setString('token', token!);
+      await p.setString('role', role ?? '');
+      await p.setInt('userId', userId ?? 0);
+    }
+  }
+
+  static bool get connecte => token != null;
+
+  static Future<void> deconnexion() async {
+    token = role = userId = null;
+    await _sauverSession();
+  }
+
+  // ---------- low level ----------
+  static String _message(dynamic data, int status) {
+    if (data is Map) {
+      if (data['detail'] != null) return '${data['detail']}';
+      // validation errors: {"produit": ["..."]}
+      return data.entries.map((e) => '${e.key}: ${e.value is List ? (e.value as List).join(', ') : e.value}').join('\n');
+    }
+    if (data is List && data.isNotEmpty) return '${data.first}';
+    return 'Erreur $status';
+  }
+
+  static Future<dynamic> _requete(String methode, String chemin,
+      {Map<String, dynamic>? corps, Map<String, String>? query}) async {
+    final uri = Uri.parse('$baseUrl$chemin').replace(queryParameters: query);
+    final headers = {
+      'Content-Type': 'application/json',
+      if (token != null) 'Authorization': 'Bearer $token',
+    };
+    final body = corps == null ? null : jsonEncode(corps);
+    http.Response r;
+    try {
+      switch (methode) {
+        case 'POST':
+          r = await http.post(uri, headers: headers, body: body);
+          break;
+        case 'PATCH':
+          r = await http.patch(uri, headers: headers, body: body);
+          break;
+        case 'DELETE':
+          r = await http.delete(uri, headers: headers);
+          break;
+        default:
+          r = await http.get(uri, headers: headers);
+      }
+    } catch (_) {
+      throw ApiException(0, 'Connexion impossible');
+    }
+    final texte = utf8.decode(r.bodyBytes);
+    dynamic data;
+    if (texte.isNotEmpty) {
+      try {
+        data = jsonDecode(texte);
+      } catch (_) {}
+    }
+    if (r.statusCode >= 200 && r.statusCode < 300) return data;
+    if (r.statusCode == 401 && token != null) await deconnexion(); // token expired
+    throw ApiException(r.statusCode, _message(data, r.statusCode));
+  }
+
+  // ---------- account ----------
+  static Future<void> inscription(Map<String, dynamic> champs) =>
+      _requete('POST', '/api/auth/register/', corps: champs); // username, password, role, ...
+
+  static Future<Map> connexion(String username, String password) async {
+    final d = await _requete('POST', '/api/auth/login/', corps: {'username': username, 'password': password});
+    token = d['access'];
+    role = d['role'];
+    userId = d['id'];
+    await _sauverSession();
+    return d;
+  }
+
+  static Future<Map> profil() async => await _requete('GET', '/api/auth/me/');
+  static Future<Map> majProfil(Map<String, dynamic> champs) async => await _requete('PATCH', '/api/auth/me/', corps: champs);
+  static Future<void> supprimerCompte() async {
+    await _requete('DELETE', '/api/auth/me/');
+    await deconnexion();
+  }
+
+  // ---------- client (commerçant) ----------
+  /// lignes: [{"produit": "Eau", "quantite": 10, "unite": "caisse"}], urgence: aujourdhui | 48h | aucune
+  static Future<Map> creerDemande(
+          {required List<Map<String, dynamic>> lignes,
+          required double lat,
+          required double lng,
+          String urgence = 'aucune',
+          String remarque = ''}) async =>
+      await _requete('POST', '/api/demandes/',
+          corps: {'lignes': lignes, 'lat': lat, 'lng': lng, 'urgence': urgence, 'remarque': remarque});
+
+  static Future<List> mesDemandes({String? statut}) async =>
+      await _requete('GET', '/api/demandes/', query: statut == null ? null : {'statut': statut});
+
+  static Future<void> annulerOuverte(int id) => _requete('DELETE', '/api/demandes/$id/');
+  static Future<void> annuler(int id, String motif) => _requete('POST', '/api/demandes/$id/annuler/', corps: {'motif': motif});
+
+  // ---------- livreur (distributeur) ----------
+  static Future<List> demandesProches(double lat, double lng, {int rayon = 10}) async =>
+      await _requete('GET', '/api/demandes/', query: {'lat': '$lat', 'lng': '$lng', 'rayon': '$rayon'});
+
+  static Future<void> accepter(int id) => _requete('POST', '/api/demandes/$id/accepter/'); // 409 = already taken
+  static Future<void> liberer(int id) => _requete('POST', '/api/demandes/$id/liberer/');
+  static Future<void> demarrerTournee() => _requete('POST', '/api/demandes/demarrer/');
+  static Future<void> livrer(int id) => _requete('POST', '/api/demandes/$id/livrer/');
+  static Future<List> acceptees() async => await _requete('GET', '/api/demandes/acceptees/');
+
+  /// {stops: [...ordered...], distance_km, distance_non_optimisee_km, gain_km, source, avertissement}
+  static Future<Map> tournee(double lat, double lng, {bool boucle = false}) async =>
+      await _requete('GET', '/api/tournee/', query: {'lat': '$lat', 'lng': '$lng', if (boucle) 'boucle': '1'});
+
+  // ---------- both ----------
+  static Future<List> historique() async => await _requete('GET', '/api/demandes/historique/');
+  static Future<Map> stats() async => await _requete('GET', '/api/demandes/stats/');
+  static Future<void> evaluer(int id, int note, {String commentaire = ''}) =>
+      _requete('POST', '/api/demandes/$id/evaluer/', corps: {'note': note, 'commentaire': commentaire});
+
+  static Future<List> notifications() async => await _requete('GET', '/api/notifications/');
+  static Future<void> lireNotification(int id) => _requete('POST', '/api/notifications/$id/lire/');
+
+  // ---------- stock ----------
+  static Future<List> stock({bool faibleSeulement = false}) async =>
+      await _requete('GET', '/api/stock/', query: faibleSeulement ? {'faible': '1'} : null);
+  static Future<Map> ajouterProduit(String produit, int quantite, {int seuilMin = 0}) async =>
+      await _requete('POST', '/api/stock/', corps: {'produit': produit, 'quantite': quantite, 'seuil_min': seuilMin});
+  static Future<Map> ajusterStock(int id, int delta, {String raison = ''}) async =>
+      await _requete('POST', '/api/stock/$id/ajuster/', corps: {'delta': delta, 'raison': raison});
+  static Future<void> supprimerProduit(int id) => _requete('DELETE', '/api/stock/$id/');
+}
