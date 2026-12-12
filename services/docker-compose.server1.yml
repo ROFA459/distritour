@@ -1,0 +1,41 @@
+# SERVER 1 - infrastructure: PostgreSQL, RabbitMQ, Consul, Traefik
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: distritour
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-distritour}
+    volumes:
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+      - pgdata:/var/lib/postgresql/data
+    ports: ["5432:5432"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "distritour", "-d", "livreur"]
+      interval: 3s
+      retries: 20
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    ports: ["5672:5672", "15672:15672"]
+    restart: unless-stopped
+
+  consul:
+    image: hashicorp/consul:1.21
+    command: agent -dev -client=0.0.0.0
+    ports: ["8500:8500"]
+    restart: unless-stopped
+
+  traefik:
+    image: traefik:v3.5
+    command:
+      - --entrypoints.web.address=:80
+      - --providers.consulcatalog.endpoint.address=consul:8500
+      - --providers.consulcatalog.exposedbydefault=false
+      - --api.insecure=true       # dashboard on :8080, close it after the demo
+    ports: ["8088:80", "8080:8080"]
+    depends_on: [consul]
+    restart: unless-stopped
+
+volumes:
+  pgdata:

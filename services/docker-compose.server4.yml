@@ -1,0 +1,14 @@
+# SERVER 4 - livreur_service
+x-env: &env
+  DB_HOST: ${INFRA_IP}
+  DB_PASSWORD: ${DB_PASSWORD:-distritour}
+  CONSUL_URL: http://${INFRA_IP}:8500
+  RABBITMQ_URL: amqp://guest:guest@${INFRA_IP}:5672/
+  SERVICE_ADDRESS: ${MY_IP}
+
+services:
+  livreur:
+    build: {context: ., args: {SERVICE: livreur_service}}
+    environment: {<<: *env, SERVICE_NAME: livreur, SERVICE_PORT: "8002"}
+    ports: ["8002:8000"]
+    restart: unless-stopped
