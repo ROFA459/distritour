@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -38,11 +39,12 @@ class Api {
   static String? token;
   static String? role; // "client" or "livreur"
   static int? userId;
+  static const _storage = FlutterSecureStorage();
 
   // ---------- session (survives app restart) ----------
   static Future<void> chargerSession() async {
     final p = await SharedPreferences.getInstance();
-    token = p.getString('token');
+    token = p.getString('token') ?? await _storage.read(key: 'access_token');
     role = p.getString('role');
     userId = p.getInt('userId');
     final savedUrl = p.getString('customBaseUrl');
@@ -55,11 +57,14 @@ class Api {
     final p = await SharedPreferences.getInstance();
     if (token == null) {
       await p.clear();
+      await _storage.delete(key: 'access_token');
+      await _storage.delete(key: 'refresh_token');
     } else {
       await p.setString('token', token!);
       await p.setString('role', role ?? '');
       await p.setInt('userId', userId ?? 0);
       await p.setString('customBaseUrl', customBaseUrl);
+      await _storage.write(key: 'access_token', value: token!);
     }
   }
 
@@ -116,7 +121,7 @@ class Api {
     }
 
     if (r == null) {
-      throw ApiException(0, 'Connexion impossible au serveur. Vérifiez que le serveur است شغال.');
+      throw ApiException(0, 'Connexion impossible au serveur. Vérifiez que le serveur est démarré.');
     }
 
     final texte = utf8.decode(r.bodyBytes);

@@ -402,29 +402,40 @@ class _MerchantNewDemandeScreenState extends State<MerchantNewDemandeScreen> {
               onPressed: count == 0
                   ? null
                   : () async {
-                      await context.read<MerchantDataController>().creerDemande(
-                        Demande(
-                          id: DateTime.now().millisecondsSinceEpoch.toString(),
-                          titre: 'Lait, huile, sucre',
-                          date: livraison,
-                          statut: StatutDemande.enAttente,
-                          lignes: quantities.entries
-                              .map(
-                                (e) => LigneDemande(
-                                  produit: Produit(
-                                    id: e.key,
-                                    nom: e.key,
-                                    description: '',
+                      try {
+                        await context.read<MerchantDataController>().creerDemande(
+                          Demande(
+                            id: DateTime.now().millisecondsSinceEpoch.toString(),
+                            titre: 'Lait, huile, sucre',
+                            date: livraison,
+                            statut: StatutDemande.enAttente,
+                            lignes: quantities.entries
+                                .map(
+                                  (e) => LigneDemande(
+                                    produit: Produit(
+                                      id: e.key,
+                                      nom: e.key,
+                                      description: '',
+                                      quantite: e.value,
+                                    ),
                                     quantite: e.value,
                                   ),
-                                  quantite: e.value,
-                                ),
-                              )
-                              .toList(),
-                        ),
-                      );
-                      if (context.mounted) {
-                        context.push(AppRoutes.demandeEnvoyee);
+                                )
+                                .toList(),
+                          ),
+                        );
+                        if (context.mounted) {
+                          context.push(AppRoutes.demandeEnvoyee);
+                        }
+                      } catch (e) {
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('Veuillez vous connecter pour créer une demande.\n$e'),
+                            backgroundColor: Colors.red,
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
                       }
                     },
             ),
