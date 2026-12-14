@@ -9,7 +9,11 @@ String get baseUrl {
   if (customBaseUrl.isNotEmpty) return customBaseUrl;
   const envUrl = String.fromEnvironment('API_BASE_URL');
   if (envUrl.isNotEmpty) return envUrl;
-  return 'http://100.109.241.111:8088';
+  // Options:
+  // - Local / Docker: 'http://127.0.0.1:8088'
+  // - Android Emulator: 'http://10.0.2.2:8088'
+  // - Tailscale Server: 'http://100.109.241.111:8088'
+  return 'http://127.0.0.1:8088';
 }
 
 class ApiException implements Exception {
