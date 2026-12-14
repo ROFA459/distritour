@@ -1,18 +1,26 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
-// Gateway URL (Traefik). Customisable or via String.fromEnvironment
+// Gateway URL & candidates. Automatically finds working URL!
 String customBaseUrl = '';
+
+List<String> get _candidateBaseUrls => [
+      if (customBaseUrl.isNotEmpty) customBaseUrl,
+      const String.fromEnvironment('API_BASE_URL'),
+      'http://127.0.0.1:8088',
+      'http://10.0.2.2:8088',
+      'http://100.109.241.111:8088',
+      'http://127.0.0.1:8000',
+      'http://10.0.2.2:8000',
+      'http://100.127.193.109:8000',
+    ].where((url) => url.isNotEmpty).toSet().toList();
 
 String get baseUrl {
   if (customBaseUrl.isNotEmpty) return customBaseUrl;
   const envUrl = String.fromEnvironment('API_BASE_URL');
   if (envUrl.isNotEmpty) return envUrl;
-  // Options:
-  // - Local / Docker: 'http://127.0.0.1:8088'
-  // - Android Emulator: 'http://10.0.2.2:8088'
-  // - Tailscale Server: 'http://100.109.241.111:8088'
   return 'http://127.0.0.1:8088';
 }
 
@@ -36,6 +44,10 @@ class Api {
     token = p.getString('token');
     role = p.getString('role');
     userId = p.getInt('userId');
+    final savedUrl = p.getString('customBaseUrl');
+    if (savedUrl != null && savedUrl.isNotEmpty) {
+      customBaseUrl = savedUrl;
+    }
   }
 
   static Future<void> _sauverSession() async {
@@ -46,6 +58,7 @@ class Api {
       await p.setString('token', token!);
       await p.setString('role', role ?? '');
       await p.setInt('userId', userId ?? 0);
+      await p.setString('customBaseUrl', customBaseUrl);
     }
   }
 
@@ -69,30 +82,42 @@ class Api {
 
   static Future<dynamic> _requete(String methode, String chemin,
       {Map<String, dynamic>? corps, Map<String, String>? query}) async {
-    final uri = Uri.parse('$baseUrl$chemin').replace(queryParameters: query);
-    final headers = {
-      'Content-Type': 'application/json',
-      if (token != null) 'Authorization': 'Bearer $token',
-    };
-    final body = corps == null ? null : jsonEncode(corps);
-    http.Response r;
-    try {
-      switch (methode) {
-        case 'POST':
-          r = await http.post(uri, headers: headers, body: body);
-          break;
-        case 'PATCH':
-          r = await http.patch(uri, headers: headers, body: body);
-          break;
-        case 'DELETE':
-          r = await http.delete(uri, headers: headers);
-          break;
-        default:
-          r = await http.get(uri, headers: headers);
+    final candidateUrls = _candidateBaseUrls;
+    http.Response? r;
+
+    for (final host in candidateUrls) {
+      final uri = Uri.parse('$host$chemin').replace(queryParameters: query);
+      final headers = {
+        'Content-Type': 'application/json',
+        if (token != null) 'Authorization': 'Bearer $token',
+      };
+      final body = corps == null ? null : jsonEncode(corps);
+
+      try {
+        switch (methode) {
+          case 'POST':
+            r = await http.post(uri, headers: headers, body: body).timeout(const Duration(seconds: 5));
+            break;
+          case 'PATCH':
+            r = await http.patch(uri, headers: headers, body: body).timeout(const Duration(seconds: 5));
+            break;
+          case 'DELETE':
+            r = await http.delete(uri, headers: headers).timeout(const Duration(seconds: 5));
+            break;
+          default:
+            r = await http.get(uri, headers: headers).timeout(const Duration(seconds: 5));
+        }
+        customBaseUrl = host; // remember working URL!
+        break;
+      } catch (_) {
+        continue;
       }
-    } catch (_) {
-      throw ApiException(0, 'Connexion impossible');
     }
+
+    if (r == null) {
+      throw ApiException(0, 'Connexion impossible au serveur. Vérifiez que le serveur است شغال.');
+    }
+
     final texte = utf8.decode(r.bodyBytes);
     dynamic data;
     if (texte.isNotEmpty) {
