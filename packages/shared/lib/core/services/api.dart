@@ -9,9 +9,10 @@ String customBaseUrl = '';
 List<String> get _candidateBaseUrls => [
       if (customBaseUrl.isNotEmpty) customBaseUrl,
       const String.fromEnvironment('API_BASE_URL'),
+      'http://100.109.241.111:8088',
+      'http://100.109.241.111',
       'http://127.0.0.1:8088',
       'http://10.0.2.2:8088',
-      'http://100.109.241.111:8088',
       'http://127.0.0.1:8000',
       'http://10.0.2.2:8000',
       'http://100.127.193.109:8000',

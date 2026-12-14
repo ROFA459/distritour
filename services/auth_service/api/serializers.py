@@ -4,7 +4,7 @@ from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 from .models import User
 
-PROFIL = ["id", "username", "role", "telephone", "langue", "lat", "lng",
+PROFIL = ["id", "username", "email", "first_name", "last_name", "role", "telephone", "langue", "lat", "lng",
           "nom_commerce", "adresse", "horaires", "vehicule", "capacite", "rayon_km"]
 
 
