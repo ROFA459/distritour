@@ -26,7 +26,7 @@ class ApiDemandeRepository extends ChangeNotifier implements DemandeRepository {
       final StatutDemande status = switch (statutStr) {
         'acceptee' => StatutDemande.enCours,
         'en_cours' => StatutDemande.enCours,
-        'livree' => StatutDemande.terminee,
+        'livree' => StatutDemande.livree,
         'annulee' => StatutDemande.annulee,
         _ => StatutDemande.enAttente,
       };

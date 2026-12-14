@@ -27,7 +27,7 @@ class ApiDistributorRepository extends ChangeNotifier implements DistributorRepo
       final StatutDemande status = switch (statutStr) {
         'acceptee' => StatutDemande.enCours,
         'en_cours' => StatutDemande.enCours,
-        'livree' => StatutDemande.terminee,
+        'livree' => StatutDemande.livree,
         'annulee' => StatutDemande.annulee,
         _ => StatutDemande.enAttente,
       };
@@ -49,7 +49,7 @@ class ApiDistributorRepository extends ChangeNotifier implements DistributorRepo
     final numId = int.tryParse(id) ?? 0;
     if (status == StatutDemande.enCours) {
       await Api.accepter(numId);
-    } else if (status == StatutDemande.terminee) {
+    } else if (status == StatutDemande.livree) {
       await Api.livrer(numId);
     }
     notifyListeners();
