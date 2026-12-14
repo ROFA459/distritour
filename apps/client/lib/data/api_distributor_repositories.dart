@@ -8,7 +8,7 @@ class ApiDistributorRepository extends ChangeNotifier implements DistributorRepo
   @override
   Future<List<Demande>> getDemandes() async {
     final list = await Api.mesDemandes();
-    return list.map((item) {
+    return list.map<Demande>((item) {
       final map = item as Map<String, dynamic>;
       final rawLignes = (map['lignes'] as List?) ?? [];
       final listLignes = rawLignes.map((l) {
@@ -78,15 +78,21 @@ class ApiDistributorRepository extends ChangeNotifier implements DistributorRepo
   Future<List<Arret>> getArrets() async {
     final res = await Api.tournee(36.75, 3.05);
     final stops = (res['stops'] as List?) ?? [];
-    return stops.map((item) {
+    return stops.map<Arret>((item) {
       final map = item as Map<String, dynamic>;
       final isLivree = map['statut'] == 'livree';
+      final rawLignes = (map['lignes'] as List?) ?? [];
+      final productsList = rawLignes
+          .map((l) => (l as Map<String, dynamic>)['produit']?.toString() ?? '')
+          .where((p) => p.isNotEmpty)
+          .toList();
       return Arret(
         id: map['id'].toString(),
         commerce: 'Commerce #${map['client_id'] ?? ''}',
-        adresse: 'Position (${map['lat']}, ${map['lng']})',
-        heure: 'Aujourd\'hui',
-        statut: isLivree ? StatutArret.effectue : StatutArret.aEffectuer,
+        products: productsList.isEmpty ? const ['Produits divers'] : productsList,
+        distanceKm: (map['distance_km'] as num?)?.toDouble() ?? 1.5,
+        isUrgent: map['urgence'] == 'aujourdhui' || map['urgence'] == 'urgent',
+        isDelivered: isLivree,
       );
     }).toList();
   }
@@ -94,19 +100,17 @@ class ApiDistributorRepository extends ChangeNotifier implements DistributorRepo
   @override
   Future<List<ProduitStock>> getStock() async {
     final list = await Api.stock();
-    return list.map((item) {
+    return list.map<ProduitStock>((item) {
       final map = item as Map<String, dynamic>;
       final qte = (map['quantite'] as num?)?.toInt() ?? 0;
       final seuil = (map['seuil_min'] as num?)?.toInt() ?? 0;
-      final StatutStock status = qte <= 0
-          ? StatutStock.rupture
-          : (qte <= seuil ? StatutStock.faible : StatutStock.disponible);
       return ProduitStock(
         id: map['id'].toString(),
-        nom: map['produit'] ?? '',
-        quantite: qte,
-        seuilMin: seuil,
-        statut: status,
+        name: map['produit'] ?? '',
+        packaging: 'Carton',
+        quantity: qte,
+        alertThreshold: seuil,
+        unit: 'colis',
       );
     }).toList();
   }
@@ -115,9 +119,9 @@ class ApiDistributorRepository extends ChangeNotifier implements DistributorRepo
   Future<void> saveProduit(ProduitStock produit) async {
     final numId = int.tryParse(produit.id);
     if (numId != null && numId > 0) {
-      await Api.ajusterStock(numId, produit.quantite);
+      await Api.ajusterStock(numId, produit.quantity);
     } else {
-      await Api.ajouterProduit(produit.nom, produit.quantite, seuilMin: produit.seuilMin);
+      await Api.ajouterProduit(produit.name, produit.quantity, seuilMin: produit.alertThreshold);
     }
     notifyListeners();
   }
@@ -126,24 +130,30 @@ class ApiDistributorRepository extends ChangeNotifier implements DistributorRepo
   Future<Tournee> getTournee() async {
     final res = await Api.tournee(36.75, 3.05);
     final stops = (res['stops'] as List?) ?? [];
-    final arrets = stops.map((item) {
+    final arrets = stops.map<Arret>((item) {
       final map = item as Map<String, dynamic>;
+      final rawLignes = (map['lignes'] as List?) ?? [];
+      final productsList = rawLignes
+          .map((l) => (l as Map<String, dynamic>)['produit']?.toString() ?? '')
+          .where((p) => p.isNotEmpty)
+          .toList();
       return Arret(
         id: map['id'].toString(),
         commerce: 'Commerce #${map['client_id'] ?? ''}',
-        adresse: 'Position (${map['lat']}, ${map['lng']})',
-        heure: 'Aujourd\'hui',
-        statut: map['statut'] == 'livree' ? StatutArret.effectue : StatutArret.aEffectuer,
+        products: productsList.isEmpty ? const ['Produits divers'] : productsList,
+        distanceKm: (map['distance_km'] as num?)?.toDouble() ?? 1.5,
+        isUrgent: map['urgence'] == 'aujourdhui' || map['urgence'] == 'urgent',
+        isDelivered: map['statut'] == 'livree',
       );
     }).toList();
 
     final dist = (res['distance_km'] as num?)?.toDouble() ?? 0.0;
     return Tournee(
-      id: 'tour_1',
-      date: "Aujourd'hui",
-      distanceTotaleKm: dist,
-      dureeEstimeeMin: (dist * 3).round(),
-      arrets: arrets,
+      stops: arrets,
+      distanceKm: dist,
+      durationMinutes: (dist * 3).round(),
+      isActive: true,
+      deliveredStops: arrets.where((a) => a.isDelivered).length,
     );
   }
 
@@ -151,26 +161,26 @@ class ApiDistributorRepository extends ChangeNotifier implements DistributorRepo
   Future<ProfilDistributeur> getProfil() async {
     final p = await Api.profil();
     return ProfilDistributeur(
-      nom: p['username'] ?? 'Distributeur',
-      zone: 'Zone ${p['rayon_km'] ?? 10} km',
-      vehicule: p['vehicule'] ?? 'Camionnette',
-      capaciteKg: (p['capacite'] as num?)?.toInt() ?? 1500,
-      limiteDemandes: 20,
+      telephone: p['telephone'] ?? '0555 12 34 56',
+      vehicle: p['vehicule'] ?? 'Camionnette',
+      capacityKg: (p['capacite'] as num?)?.toInt() ?? 1500,
+      serviceArea: 'Zone ${p['rayon_km'] ?? 25} km',
+      maxSimultaneousRequests: 20,
     );
   }
 
   @override
   Future<ProfilDistributeur> updateProfil(ProfilDistributeur profil) async {
     final p = await Api.majProfil({
-      'vehicule': profil.vehicule,
-      'capacite': profil.capaciteKg,
+      'vehicule': profil.vehicle,
+      'capacite': profil.capacityKg,
     });
     return ProfilDistributeur(
-      nom: p['username'] ?? profil.nom,
-      zone: profil.zone,
-      vehicule: p['vehicule'] ?? profil.vehicule,
-      capaciteKg: (p['capacite'] as num?)?.toInt() ?? profil.capaciteKg,
-      limiteDemandes: profil.limiteDemandes,
+      telephone: profil.telephone,
+      vehicle: p['vehicule'] ?? profil.vehicle,
+      capacityKg: (p['capacite'] as num?)?.toInt() ?? profil.capacityKg,
+      serviceArea: profil.serviceArea,
+      maxSimultaneousRequests: profil.maxSimultaneousRequests,
     );
   }
 
@@ -180,14 +190,14 @@ class ApiDistributorRepository extends ChangeNotifier implements DistributorRepo
     final livrees = (s['livree'] as num?)?.toInt() ?? 0;
     final enAttente = (s['en_attente'] as num?)?.toInt() ?? 0;
     return StatsPeriode(
-      demandesLivrees: livrees,
-      demandesRefusees: 0,
-      tauxSatisfaction: 98.0,
-      kmParcourus: 120.0,
-      donneesGraphique: [
-        PointGraphique(label: 'Livrent', valeur: livrees.toDouble()),
-        PointGraphique(label: 'En attente', valeur: enAttente.toDouble()),
-      ],
+      period: period,
+      title: 'Performance',
+      deliveries: livrees,
+      distanceKm: 120.0,
+      onTimePercent: 98,
+      chartLabels: const ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'],
+      chartValues: [livrees, enAttente, 5, 8, 7, 5, 3],
+      highlightedIndex: 3,
     );
   }
 }
