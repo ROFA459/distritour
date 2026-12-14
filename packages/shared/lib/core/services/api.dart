@@ -2,14 +2,15 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
-// عنوان الـ backend (Traefik Gateway). غيّره حسب الجهاز:
-//   Android emulator  -> http://10.0.2.2:8088
-//   Chrome / Windows  -> http://127.0.0.1:8088
-//   تلفون حقيقي       -> http://IP_اللابتوب:8088   (نفس الـ Wi-Fi)
-const baseUrl = String.fromEnvironment(
-  'API_BASE_URL',
-  defaultValue: 'http://10.0.2.2:8088',
-);
+// Gateway URL (Traefik). Customisable or via String.fromEnvironment
+String customBaseUrl = '';
+
+String get baseUrl {
+  if (customBaseUrl.isNotEmpty) return customBaseUrl;
+  const envUrl = String.fromEnvironment('API_BASE_URL');
+  if (envUrl.isNotEmpty) return envUrl;
+  return 'http://100.109.241.111:8088';
+}
 
 class ApiException implements Exception {
   final int status; // 0 = no connection, 401 = login needed, 409 = conflict
