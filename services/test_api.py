@@ -147,6 +147,8 @@ assert s["faible"] is True
 check("duplicate product refused", requests.post(f"{L}/stock/", headers=c, json={"produit": "eau", "quantite": 1}), 400)
 check("negative quantity refused", requests.post(f"{L}/stock/", headers=c, json={"produit": "Lait", "quantite": -3}), 400)
 sl = check("livreur adds product", requests.post(f"{L}/stock/", headers=l1, json={"produit": "Eau", "quantite": 50}), 201)
+shop_stock = check("shop sees distributor stock", requests.get(f"{L}/stock/", headers=c), 200)
+assert any(p["id"] == sl["id"] for p in shop_stock)
 check("cannot go below zero", requests.post(f"{L}/stock/{sl['id']}/ajuster/", headers=l1, json={"delta": -60}), 400)
 a = check("after delivery -20", requests.post(f"{L}/stock/{sl['id']}/ajuster/", headers=l1, json={"delta": -20, "raison": "livraison"}), 200)
 assert a["quantite"] == 30

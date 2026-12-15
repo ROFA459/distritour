@@ -1,9 +1,15 @@
 # DistriTour Commerçant
 
 Application Flutter commerçant. Depuis ce dossier, installez les dépendances
-avec `flutter pub get` puis lancez-la avec `flutter run`.
+avec `flutter pub get`, puis lancez l’app avec une `API_URL` explicitement
+configurée.
 
 Le code partagé est chargé depuis `../../packages/shared`.
+
+Configurez le backend explicitement avec
+`flutter run -d chrome --dart-define=API_URL=http://<api-host>:<port>`. Pour le
+développement local, passez l’adresse locale voulue dans `API_URL`; aucune
+adresse de production, localhost ou émulateur n’est sélectionnée automatiquement.
 
 This project is a starting point for a Flutter application.
 

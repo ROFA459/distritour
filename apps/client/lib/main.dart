@@ -33,22 +33,28 @@ void main() async {
   );
   final distributorState = DistributorDataController(repository: distributeur);
 
-  Api.onSessionReady = () async {
+  /// Ne charge que les données du rôle connecté : avant, les deux espaces
+  /// appelaient l'API dès le démarrage, donc avant même la connexion.
+  Future<void> chargerDonneesDuRole() async {
     if (Api.role == 'client') {
       await merchantState.load();
     } else if (Api.role == 'livreur') {
       await distributorState.load();
     }
-  };
-  if (Api.connecte) {
-    unawaited(Api.onSessionReady!());
   }
+
+  Api.onSessionReady = chargerDonneesDuRole;
+  if (Api.connecte) unawaited(chargerDonneesDuRole());
 
   runApp(
     MultiProvider(
       providers: [
-        ChangeNotifierProvider.value(value: merchantState),
-        ChangeNotifierProvider.value(value: distributorState),
+        ChangeNotifierProvider<MerchantDataController>.value(
+          value: merchantState,
+        ),
+        ChangeNotifierProvider<DistributorDataController>.value(
+          value: distributorState,
+        ),
       ],
       child: const DistriTourClientApp(),
     ),

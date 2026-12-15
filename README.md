@@ -12,10 +12,34 @@ L’application utilise `packages/shared` via une dépendance locale
 (`../../packages/shared`). La connexion vérifie le rôle du compte auprès de
 l’API avant de conserver les jetons : `merchant` pour l’espace commerçant et
 `driver` pour l’espace distributeur. L’URL de l’API peut être fixée avec
-`--dart-define=API_URL=http://…`. Sans elle, l’app essaie dans l’ordre la
-dernière adresse qui a répondu, la passerelle Tailscale de production
-(`100.109.241.111:8088`, puis le port 80), `10.0.2.2:8088` (émulateur Android)
-et `127.0.0.1:8088` (bureau). L’adresse qui répond est mémorisée.
+`--dart-define=API_URL=http://…`. L’application ne choisit plus d’adresse
+automatiquement : sans configuration, les requêtes échouent avec un message
+explicite. Pour le déploiement décrit ci-dessous, configurez l’adresse
+accessible du serveur infra sur le port `8088`; pour un backend local, passez
+explicitement l’adresse locale voulue. Les anciennes adresses locales et URLs
+legacy sur le port `8088` mémorisées sont supprimées au démarrage.
+## Déploiement 4 serveurs via Tailscale
+Sur chaque serveur, copier `services\.env.example` vers `services\.env` et
+utiliser le même fichier `.env` sur tous les serveurs. Il contient les
+adresses Tailscale de cette installation :
+| Serveur | Variable | IP |
+|---|---|---|
+| 1 (infra, toi) | `INFRA_IP` | `100.109.241.111` |
+| 2 (auth, toi) | `AUTH_TAILSCALE_IP` | `100.127.193.109` |
+| 3 (client, ami) | `CLIENT_TAILSCALE_IP` | `100.97.98.52` |
+| 4 (livreur, ami) | `LIVREUR_TAILSCALE_IP` | `100.86.107.34` |
+Garder le même `DB_PASSWORD` partout. Ne pas utiliser d’adresse LAN ou Docker
+pour l’enregistrement Consul.
+Lancer les fichiers Compose depuis `services` :
+| Serveur | Services | Commande |
+|---|---|---|
+| 1 (toi) | PostgreSQL, RabbitMQ, Consul, Traefik | `docker compose -f docker-compose.server1.yml up -d` |
+| 2 (toi) | auth | `docker compose -f docker-compose.server2.yml up -d --build` |
+| 3 (ami) | client, worker, expirer | `docker compose -f docker-compose.server3.yml up -d --build` |
+| 4 (ami) | livreur | `docker compose -f docker-compose.server4.yml up -d --build` |
+Autoriser sur Tailscale/firewall les ports `5432`, `5672`, `8500` entre serveurs,
+et le port `8088` entre Flutter et le serveur infra. Vérifier que PostgreSQL
+et Consul sur le serveur 1 sont prêts avant de démarrer les services 2–4.
 
 ## Authentification JWT
 
@@ -91,12 +115,12 @@ Pop-Location
 
 ```powershell
 Push-Location apps\client
-flutter run -d windows
+flutter run -d windows --dart-define=API_URL=http://<IP-serveur-infra>:8088
 Pop-Location
 ```
 
-Pour un téléphone ou un émulateur, remplacez `windows` par la cible Flutter et
-fournissez l’adresse réseau du serveur, par exemple :
+Le téléphone doit aussi être connecté au même tailnet. Pour Android Emulator
+avec un backend local, configurez explicitement la passerelle locale :
 
 ```powershell
 flutter run --dart-define=API_URL=http://10.0.2.2:8088

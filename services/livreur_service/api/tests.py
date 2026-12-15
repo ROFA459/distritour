@@ -1,7 +1,9 @@
-"""Stock, catalogue and reservations (RG15 to RG18)."""
+"""Stock, catalogue, reservations and shared visibility (RG15 to RG18)."""
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.test import TestCase
+from rest_framework.test import APITestCase
 from rest_framework_simplejwt.tokens import AccessToken
 
 from .models import Stock, StockMouvement
@@ -20,10 +22,10 @@ def entetes(user_id, role):
 
 class CatalogueTests(TestCase):
     def setUp(self):
-        self.lait = Stock.objects.create(owner_id=LIVREUR, produit="Lait UHT", quantite=40,
-                                         seuil_min=5, unite="carton")
-        self.rupture = Stock.objects.create(owner_id=LIVREUR, produit="Café", quantite=0)
-        self.mien = Stock.objects.create(owner_id=COMMERCE, produit="Lait UHT", quantite=3)
+        self.lait = Stock.objects.create(owner_id=LIVREUR, owner_role="livreur", produit="Lait UHT",
+                                         quantite=40, seuil_min=5, unite="carton")
+        self.rupture = Stock.objects.create(owner_id=LIVREUR, owner_role="livreur", produit="Café", quantite=0)
+        self.mien = Stock.objects.create(owner_id=COMMERCE, owner_role="client", produit="Lait UHT", quantite=3)
         self.fiches = {LIVREUR: {"id": LIVREUR, "nom": "Ali", "telephone": "0555",
                                  "vehicule": "Camion", "lat": 36.78, "lng": 3.06}}
 
@@ -54,16 +56,20 @@ class CatalogueTests(TestCase):
         proche = self.lire("?lat=36.76&lng=3.05").json()[0]
         self.assertAlmostEqual(proche["distance_km"], 2.35, places=1)
 
-    def test_the_catalogue_answers_502_when_the_accounts_service_is_down(self):
+    def test_the_catalogue_still_lists_products_when_the_accounts_service_is_down(self):
+        """auth ne sert qu'a nommer les distributeurs: sans lui, on degrade."""
         with patch("api.views.fiches_livreurs", return_value={}):
             reponse = self.client.get("/api/catalogue/", **entetes(COMMERCE, "client"))
-        self.assertEqual(reponse.status_code, 502)
+        self.assertEqual(reponse.status_code, 200)
+        produit = reponse.json()[0]
+        self.assertEqual(produit["id"], self.lait.id)
+        self.assertEqual(produit["distributeur_nom"], "")
 
 
 class ReservationTests(TestCase):
     def setUp(self):
-        self.lait = Stock.objects.create(owner_id=LIVREUR, produit="Lait UHT", quantite=40)
-        self.huile = Stock.objects.create(owner_id=LIVREUR, produit="Huile", quantite=5)
+        self.lait = Stock.objects.create(owner_id=LIVREUR, owner_role="livreur", produit="Lait UHT", quantite=40)
+        self.huile = Stock.objects.create(owner_id=LIVREUR, owner_role="livreur", produit="Huile", quantite=5)
 
     def mouvement(self, chemin, lignes, user_id=LIVREUR, role="livreur", **extra):
         corps = {"demande_id": 7, "lignes": lignes, **extra}
@@ -140,3 +146,88 @@ class ReservationTests(TestCase):
             **entetes(COMMERCE, "client"),
         )
         self.assertEqual(reponse.status_code, 403)
+
+
+class SharedDistributorStockTests(APITestCase):
+    def test_legacy_distributor_stock_is_classified_for_client_visibility(self):
+        legacy_stock = Stock.objects.create(
+            owner_id=20,
+            produit="Semoule",
+            quantite=6,
+        )
+        self.client.force_authenticate(
+            user=SimpleNamespace(id=20, is_authenticated=True),
+            token={"role": "livreur"},
+        )
+
+        self.assertEqual(self.client.get("/api/stock/").status_code, 200)
+        legacy_stock.refresh_from_db()
+        self.assertEqual(legacy_stock.owner_role, "livreur")
+
+        self.client.force_authenticate(
+            user=SimpleNamespace(id=10, is_authenticated=True),
+            token={"role": "client"},
+        )
+        visible = self.client.get("/api/stock/")
+        self.assertEqual(
+            [item["produit"] for item in visible.data],
+            ["Semoule"],
+        )
+
+    def test_client_can_see_distributor_stock_but_cannot_edit_it(self):
+        distributor_stock = Stock.objects.create(
+            owner_id=20,
+            owner_role="livreur",
+            produit="Farine",
+            quantite=12,
+        )
+        Stock.objects.create(
+            owner_id=30,
+            owner_role="client",
+            produit="Huile privée",
+            quantite=4,
+        )
+
+        self.client.force_authenticate(
+            user=SimpleNamespace(id=10, is_authenticated=True),
+            token={"role": "client"},
+        )
+        response = self.client.get("/api/stock/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [item["id"] for item in response.data],
+            [distributor_stock.id],
+        )
+        self.assertEqual(response.data[0]["owner_role"], "livreur")
+        self.assertEqual(
+            self.client.patch(
+                f"/api/stock/{distributor_stock.id}/",
+                {"quantite": 0},
+            ).status_code,
+            404,
+        )
+
+    def test_new_distributor_stock_is_visible_to_clients(self):
+        self.client.force_authenticate(
+            user=SimpleNamespace(id=20, is_authenticated=True),
+            token={"role": "livreur"},
+        )
+        created = self.client.post(
+            "/api/stock/",
+            {"produit": "Lait", "quantite": 8, "seuil_min": 2},
+        )
+
+        self.assertEqual(created.status_code, 201)
+        self.assertEqual(created.data["owner_role"], "livreur")
+
+        self.client.force_authenticate(
+            user=SimpleNamespace(id=10, is_authenticated=True),
+            token={"role": "client"},
+        )
+        visible = self.client.get("/api/stock/")
+        self.assertEqual(visible.status_code, 200)
+        self.assertEqual(
+            [item["produit"] for item in visible.data],
+            ["Lait"],
+        )

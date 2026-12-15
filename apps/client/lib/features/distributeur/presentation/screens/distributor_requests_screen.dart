@@ -70,6 +70,26 @@ class _DistributorRequestsScreenState extends State<DistributorRequestsScreen> {
                   title: 'Demandes',
                   subtitle: 'Les besoins de vos commerces, au même endroit.',
                 ),
+                if (state.error != null) ...[
+                  SizedBox(height: 12.h),
+                  Container(
+                    width: double.infinity,
+                    padding: EdgeInsets.all(12.r),
+                    decoration: BoxDecoration(
+                      color: Colors.red.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(12.r),
+                    ),
+                    child: Text(
+                      state.error!,
+                      style: TextStyle(color: Colors.red.shade800),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: state.loading ? null : state.load,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Réessayer'),
+                  ),
+                ],
                 SizedBox(height: 18.h),
                 DarkCard(
                   child: Column(

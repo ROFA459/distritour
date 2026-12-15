@@ -1,6 +1,14 @@
 # DistriTour backend (client = commerçant, livreur = distributeur)
 
-Base URL (emulator): http://10.0.2.2:8088 through Traefik, or ports 8000 / 8001 / 8002 without Docker.
+En déploiement 4 serveurs, Flutter contacte directement les adresses Tailscale
+des services : auth `100.127.193.109:8000`, client `100.97.98.52:8001`, et
+livreur `100.86.107.34:8002`. Consul est utilisé par le service livreur pour
+appeler client lors du calcul de tournée. L’infrastructure/Traefik est sur
+`100.109.241.111`; les fichiers Compose annoncent les IP Tailscale pour éviter
+les adresses LAN telles que `192.168.x.x`.
+
+En développement local avec l’infrastructure lancée sur le même PC, utilisez
+`http://127.0.0.1:8088` (Windows) ou `http://10.0.2.2:8088` (Android Emulator).
 All calls except register and login need the header `Authorization: Bearer <access>`.
 Errors: 400 invalid data, 401 no token, 403 wrong role, 409 conflict ("Demande déjà prise", "Limite de capacité atteinte"...).
 
@@ -53,6 +61,8 @@ as before.
 | client | GET /api/catalogue/ | products published by the distributors {id, produit, description, unite, quantite, distributeur_id, distributeur_nom, distributeur_tel, distributeur_vehicule, distance_km}; filters `q`, `distributeur`, `lat`/`lng`, `disponible=0` |
 | livreur | POST /api/stock/reserver/ | hold {demande_id, lignes: [{produit_id, quantite}]} on my stock, all lines or none (409 if one is short) |
 | livreur | POST /api/stock/liberer/ | give the held quantities back |
+| both | GET /api/stock/ | client sees their own stock and products entered by distributors; distributor sees their own stock |
+| both | POST /api/stock/ | add a product to the signed-in user's stock {produit, description, quantite >= 0, seuil_min}; `faible: true` = low stock alert |
 | both | GET /api/stock/?faible=1 | only low-stock products |
 | both | PATCH, DELETE /api/stock/{id}/ | edit / delete |
 | both | POST /api/stock/{id}/ajuster/ | {delta: -5, raison} after a delivery, refused if it goes below 0 |

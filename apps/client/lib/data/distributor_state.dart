@@ -25,8 +25,8 @@ class DistributorDataController extends ChangeNotifier {
   bool loading = false;
   bool demandesLoading = false;
   bool tourneeLoading = false;
-  double searchRadiusKm = 25;
   String? error;
+  double searchRadiusKm = 25;
   ChangeNotifier? _repositoryNotifier;
   bool _disposed = false;
 
@@ -60,29 +60,29 @@ class DistributorDataController extends ChangeNotifier {
     notifyListeners();
     try {
       await Future.wait([
-        _loadSection(() async {
+        _loadSection('Demandes', () async {
           final loaded = await repository.getDemandes();
           if (!_disposed) demandes = loaded;
         }, onComplete: () => demandesLoading = false),
-        _loadSection(() async {
+        _loadSection('Stock', () async {
           final loaded = await repository.getStock();
           if (!_disposed) stock = loaded;
         }),
-        _loadSection(() async {
+        _loadSection('Arrêts / Tournée', () async {
           final loadedTournee = await repository.getTournee();
           if (!_disposed) {
             tournee = loadedTournee;
             arrets = loadedTournee.stops;
           }
         }, onComplete: () => tourneeLoading = false),
-        _loadSection(() async {
+        _loadSection('Profil', () async {
           final loaded = await repository.getProfil();
           if (_disposed) return;
           profil = loaded;
           searchRadiusKm = loaded.serviceRadiusKm.toDouble();
           repository.setSearchRadius(searchRadiusKm);
         }),
-        _loadSection(() async {
+        _loadSection('Notifications', () async {
           final loaded = await repository.getNotifications();
           if (!_disposed) notifications = loaded;
         }),
@@ -96,13 +96,14 @@ class DistributorDataController extends ChangeNotifier {
   }
 
   Future<void> _loadSection(
+    String section,
     Future<void> Function() loadSection, {
     VoidCallback? onComplete,
   }) async {
     try {
       await loadSection();
     } catch (loadError) {
-      if (!_disposed) error ??= '$loadError';
+      if (!_disposed) error ??= '$section: $loadError';
     } finally {
       onComplete?.call();
       if (!_disposed) notifyListeners();
@@ -170,21 +171,36 @@ class DistributorDataController extends ChangeNotifier {
   }
 
   Future<void> _reloadSharedData() async {
+    final erreurs = <String>[];
+    await Future.wait([
+      _chargerSection('Demandes', () async {
+        final loaded = await repository.getDemandes();
+        if (!_disposed) demandes = loaded;
+      }, erreurs),
+      _chargerSection('Arrêts / Tournée', () async {
+        final loaded = await repository.getTournee();
+        if (!_disposed) {
+          tournee = loaded;
+          arrets = loaded.stops;
+        }
+      }, erreurs),
+    ]);
+    if (_disposed) return;
+    error = erreurs.isEmpty ? null : erreurs.join('\n');
+    notifyListeners();
+  }
+
+  /// Charge une section sans faire tomber les autres : une panne isolée
+  /// n'efface plus tout l'écran, elle s'ajoute simplement aux erreurs.
+  Future<void> _chargerSection(
+    String section,
+    Future<void> Function() charger,
+    List<String> erreurs,
+  ) async {
     try {
-      final loaded = await Future.wait<Object>([
-        repository.getDemandes(),
-        repository.getTournee(),
-      ]);
-      if (_disposed) return;
-      demandes = loaded[0] as List<Demande>;
-      tournee = loaded[1] as Tournee;
-      arrets = tournee!.stops;
-      error = null;
-      notifyListeners();
-    } catch (loadError) {
-      if (_disposed) return;
-      error = '$loadError';
-      notifyListeners();
+      await charger();
+    } on Exception catch (exception) {
+      erreurs.add('$section: $exception');
     }
   }
 
