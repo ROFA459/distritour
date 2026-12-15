@@ -58,6 +58,7 @@ class Api {
   static int? userId;
   static String? refreshToken;
   static final ValueNotifier<int> sessionChanges = ValueNotifier(0);
+  static Future<void> Function()? onSessionReady;
   static const _storage = FlutterSecureStorage();
   static Future<void>? _refreshing;
 

@@ -46,7 +46,7 @@ class DistributorTourScreen extends StatelessWidget {
                   subtitle:
                       '${state.arrets.length} commerces · un trajet optimisé.',
                 ),
-                if (state.loading && state.tournee == null)
+                if (state.tourneeLoading && state.tournee == null)
                   const Center(child: CircularProgressIndicator())
                 else if (state.error != null && state.tournee == null)
                   AppCard(
@@ -262,20 +262,38 @@ class DistributorRouteMapScreen extends StatelessWidget {
               padding: EdgeInsets.all(16.r),
               child: Row(
                 children: [
-                  Chip(
-                    avatar: const Icon(
-                      Icons.route,
-                      color: AppColors.orange,
-                      size: 18,
+                  IconButton.filledTonal(
+                    tooltip: 'Retour',
+                    onPressed: () {
+                      if (context.canPop()) {
+                        context.pop();
+                      } else {
+                        context.go(AppRoutes.distributorRequests);
+                      }
+                    },
+                    icon: const Icon(Icons.arrow_back_ios_new),
+                    style: IconButton.styleFrom(
+                      backgroundColor: AppColors.white,
                     ),
-                    label: Text(
-                      tour?.isActive == true
-                          ? 'Tournée active'
-                          : 'Aucune tournée active',
-                    ),
-                    backgroundColor: AppColors.white,
                   ),
-                  const Spacer(),
+                  SizedBox(width: 8.w),
+                  Expanded(
+                    child: Chip(
+                      avatar: const Icon(
+                        Icons.route,
+                        color: AppColors.orange,
+                        size: 18,
+                      ),
+                      label: Text(
+                        tour?.isActive == true
+                            ? 'Tournée active'
+                            : 'Aucune tournée active',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      backgroundColor: AppColors.white,
+                    ),
+                  ),
                   IconButton.filledTonal(
                     tooltip: 'Compte distributeur',
                     onPressed: () => context.go(AppRoutes.distributorAccount),
@@ -482,7 +500,6 @@ class DistributorDeliveryValidatedScreen extends StatelessWidget {
         subtitle:
             '${request.commerce} · ${request.lignes.length} produits livrés',
         headerVariant: AppHeaderVariant.title,
-        showBackAction: false,
         children: [
           InfoBanner(
             title: 'La livraison est confirmée',
@@ -764,14 +781,12 @@ class _TourPage extends StatelessWidget {
     required this.subtitle,
     required this.children,
     this.headerVariant = AppHeaderVariant.back,
-    this.showBackAction = true,
   });
 
   final String title;
   final String subtitle;
   final List<Widget> children;
   final AppHeaderVariant headerVariant;
-  final bool showBackAction;
 
   @override
   Widget build(BuildContext context) {
@@ -784,7 +799,6 @@ class _TourPage extends StatelessWidget {
             AppHeader(
               isDistributor: true,
               variant: headerVariant,
-              showBackAction: showBackAction,
               onBack: () {
                 if (context.canPop()) {
                   context.pop();

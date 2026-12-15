@@ -271,7 +271,7 @@ class _MerchantDemandesScreenState extends State<MerchantDemandesScreen> {
                   onPressed: () => context.push(AppRoutes.nouvelleDemande),
                 ),
                 SizedBox(height: 16.h),
-                if (state.loading && all.isEmpty)
+                if (state.demandesLoading && all.isEmpty)
                   const Center(child: CircularProgressIndicator())
                 else if (state.error != null && all.isEmpty)
                   AppCard(

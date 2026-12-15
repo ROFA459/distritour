@@ -37,6 +37,7 @@ class MerchantDataController extends ChangeNotifier {
   Commercant? commercant;
   Demande? derniereDemande;
   bool loading = false;
+  bool demandesLoading = false;
   bool catalogueLoading = false;
   String? catalogueError;
   String? error;
@@ -55,6 +56,7 @@ class MerchantDataController extends ChangeNotifier {
     error = null;
     catalogueError = null;
     loading = false;
+    demandesLoading = false;
     catalogueLoading = false;
     notifyListeners();
   }
@@ -78,26 +80,51 @@ class MerchantDataController extends ChangeNotifier {
 
   Future<void> load() async {
     loading = true;
+    demandesLoading = true;
     error = null;
     notifyListeners();
     try {
-      final results = await Future.wait<Object>([
-        demandes.getDemandes(),
-        stock.getStock(),
-        distributeurs.getFavoris(),
-        notifications.getNotifications(),
-        profil.getProfil(),
+      await Future.wait([
+        _loadSection(() async {
+          final loaded = await demandes.getDemandes();
+          if (!_disposed) demandesItems = loaded;
+        }, onComplete: () => demandesLoading = false),
+        _loadSection(() async {
+          final loaded = await stock.getStock();
+          if (!_disposed) stockItems = loaded;
+        }),
+        _loadSection(() async {
+          final loaded = await distributeurs.getFavoris();
+          if (!_disposed) distributeursItems = loaded;
+        }),
+        _loadSection(() async {
+          final loaded = await notifications.getNotifications();
+          if (!_disposed) notificationsItems = loaded;
+        }),
+        _loadSection(() async {
+          final loaded = await profil.getProfil();
+          if (!_disposed) commercant = loaded;
+        }),
       ]);
-      demandesItems = results[0] as List<Demande>;
-      stockItems = results[1] as List<Produit>;
-      distributeursItems = results[2] as List<Distributeur>;
-      notificationsItems = results[3] as List<NotificationMerchant>;
-      commercant = results[4] as Commercant;
-    } catch (_) {
-      error = 'Impossible de charger les données.';
     } finally {
-      loading = false;
-      notifyListeners();
+      if (!_disposed) {
+        loading = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<void> _loadSection(
+    Future<void> Function() loadSection, {
+    VoidCallback? onComplete,
+  }) async {
+    try {
+      await loadSection();
+    } catch (_) {
+      if (!_disposed) error ??= 'Impossible de charger les données.';
+    } finally {
+      onComplete?.call();
+      if (!_disposed) notifyListeners();
     }
   }
 

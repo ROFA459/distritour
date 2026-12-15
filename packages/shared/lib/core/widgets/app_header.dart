@@ -87,21 +87,13 @@ class AppHeader extends StatelessWidget {
               onNotifications ??
                   () => context.push(AppRoutes.distributorNotifications),
             ),
+          if ((isA || variant == AppHeaderVariant.notifications) &&
+              showBackAction)
+            _backButton(context),
           if (!isA &&
               variant != AppHeaderVariant.notifications &&
               showBackAction)
-            _roundButton(
-              context,
-              Icons.arrow_back_ios_new,
-              onBack ??
-                  () {
-                    if (context.canPop()) {
-                      context.pop();
-                    } else {
-                      context.go(AppRoutes.distributorRequests);
-                    }
-                  },
-            ),
+            _backButton(context),
         ] else if (isA || variant == AppHeaderVariant.notifications) ...[
           if (isA)
             _roundButton(
@@ -115,22 +107,27 @@ class AppHeader extends StatelessWidget {
               Icons.notifications_none,
               onNotifications ?? () => context.push(AppRoutes.notifications),
             ),
+          if (showBackAction) _backButton(context),
         ] else
-          _roundButton(
-            context,
-            Icons.arrow_back_ios_new,
-            onBack ??
-                () {
-                  if (context.canPop()) {
-                    context.pop();
-                  } else {
-                    context.go(AppRoutes.accueil);
-                  }
-                },
-          ),
+          _backButton(context),
       ],
     );
   }
+
+  Widget _backButton(BuildContext context) => _roundButton(
+    context,
+    Icons.arrow_back_ios_new,
+    onBack ??
+        () {
+          if (context.canPop()) {
+            context.pop();
+          } else {
+            context.go(
+              isDistributor ? AppRoutes.distributorRequests : AppRoutes.accueil,
+            );
+          }
+        },
+  );
 
   Widget _roundButton(BuildContext context, IconData icon, VoidCallback onTap) {
     return Padding(

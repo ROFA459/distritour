@@ -1,12 +1,10 @@
-import 'package:flutter/foundation.dart';
 import 'package:distritour_shared/core/services/api.dart';
 import '../models/distributor_models.dart';
 import '../models/merchant_models.dart';
 import 'distributor_repositories.dart';
 import 'location_service.dart';
 
-class ApiDistributorRepository extends ChangeNotifier
-    implements DistributorRepository {
+class ApiDistributorRepository implements DistributorRepository {
   double? _searchRadiusOverride;
 
   @override
@@ -82,14 +80,12 @@ class ApiDistributorRepository extends ChangeNotifier
     } else if (status == StatutDemande.livree) {
       await Api.livrer(numId);
     }
-    notifyListeners();
   }
 
   @override
   Future<void> confirmerLivraison(String id) async {
     final numId = int.parse(id);
     await Api.livrer(numId);
-    notifyListeners();
   }
 
   @override
@@ -146,7 +142,6 @@ class ApiDistributorRepository extends ChangeNotifier
         description: produit.packaging,
       );
     }
-    notifyListeners();
   }
 
   @override
@@ -246,7 +241,6 @@ class ApiDistributorRepository extends ChangeNotifier
       throw ApiException(400, 'Identifiant de notification invalide: $id');
     }
     await Api.lireNotification(numId);
-    notifyListeners();
   }
 
   @override

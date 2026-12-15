@@ -108,7 +108,7 @@ class _DistributorRequestsScreenState extends State<DistributorRequestsScreen> {
                   onSelected: (value) => setState(() => _filter = value),
                 ),
                 SizedBox(height: 14.h),
-                if (state.loading && all.isEmpty)
+                if (state.demandesLoading && all.isEmpty)
                   const Center(child: CircularProgressIndicator())
                 else if (state.error != null && all.isEmpty)
                   AppCard(
@@ -440,7 +440,7 @@ class DistributorOpenRequestsScreen extends StatelessWidget {
                     icon: const Icon(Icons.tune, color: AppColors.orange),
                   ),
                 ),
-                if (state.loading && state.demandes.isEmpty)
+                if (state.demandesLoading && state.demandes.isEmpty)
                   const Center(child: CircularProgressIndicator())
                 else if (state.error != null && state.demandes.isEmpty)
                   AppCard(

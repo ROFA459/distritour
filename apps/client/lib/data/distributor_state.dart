@@ -23,6 +23,8 @@ class DistributorDataController extends ChangeNotifier {
   Tournee? tournee;
   ProfilDistributeur? profil;
   bool loading = false;
+  bool demandesLoading = false;
+  bool tourneeLoading = false;
   double searchRadiusKm = 25;
   String? error;
   ChangeNotifier? _repositoryNotifier;
@@ -36,6 +38,9 @@ class DistributorDataController extends ChangeNotifier {
     notifications = [];
     tournee = null;
     profil = null;
+    demandesLoading = false;
+    tourneeLoading = false;
+    loading = false;
     error = null;
     notifyListeners();
   }
@@ -49,47 +54,80 @@ class DistributorDataController extends ChangeNotifier {
 
   Future<void> load() async {
     loading = true;
+    demandesLoading = true;
+    tourneeLoading = true;
     error = null;
     notifyListeners();
     try {
-      final results = await Future.wait<Object>([
-        repository.getDemandes(),
-        repository.getArrets(),
-        repository.getStock(),
-        repository.getTournee(),
-        repository.getProfil(),
-        repository.getNotifications(),
+      await Future.wait([
+        _loadSection(() async {
+          final loaded = await repository.getDemandes();
+          if (!_disposed) demandes = loaded;
+        }, onComplete: () => demandesLoading = false),
+        _loadSection(() async {
+          final loaded = await repository.getStock();
+          if (!_disposed) stock = loaded;
+        }),
+        _loadSection(() async {
+          final loadedTournee = await repository.getTournee();
+          if (!_disposed) {
+            tournee = loadedTournee;
+            arrets = loadedTournee.stops;
+          }
+        }, onComplete: () => tourneeLoading = false),
+        _loadSection(() async {
+          final loaded = await repository.getProfil();
+          if (_disposed) return;
+          profil = loaded;
+          searchRadiusKm = loaded.serviceRadiusKm.toDouble();
+          repository.setSearchRadius(searchRadiusKm);
+        }),
+        _loadSection(() async {
+          final loaded = await repository.getNotifications();
+          if (!_disposed) notifications = loaded;
+        }),
       ]);
-      demandes = results[0] as List<Demande>;
-      arrets = results[1] as List<Arret>;
-      stock = results[2] as List<ProduitStock>;
-      tournee = results[3] as Tournee;
-      profil = results[4] as ProfilDistributeur;
-      notifications = results[5] as List<NotificationMerchant>;
-      searchRadiusKm = profil!.serviceRadiusKm.toDouble();
-      repository.setSearchRadius(searchRadiusKm);
-    } catch (loadError) {
-      error = '$loadError';
     } finally {
-      loading = false;
-      notifyListeners();
+      if (!_disposed) {
+        loading = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<void> _loadSection(
+    Future<void> Function() loadSection, {
+    VoidCallback? onComplete,
+  }) async {
+    try {
+      await loadSection();
+    } catch (loadError) {
+      if (!_disposed) error ??= '$loadError';
+    } finally {
+      onComplete?.call();
+      if (!_disposed) notifyListeners();
     }
   }
 
   Future<void> updateDemandeStatus(String id, StatutDemande status) async {
     await repository.updateDemandeStatus(id, status);
-    demandes = await repository.getDemandes();
-    arrets = await repository.getArrets();
-    tournee = await repository.getTournee();
-    notifyListeners();
+    await _reloadDemandesAndTournee();
   }
 
   Future<void> confirmerLivraison(String id) async {
     await repository.confirmerLivraison(id);
-    demandes = await repository.getDemandes();
-    arrets = await repository.getArrets();
-    stock = await repository.getStock();
-    tournee = await repository.getTournee();
+    await Future.wait([_reloadDemandesAndTournee(), refreshStock()]);
+  }
+
+  Future<void> _reloadDemandesAndTournee() async {
+    final results = await Future.wait<Object>([
+      repository.getDemandes(),
+      repository.getTournee(),
+    ]);
+    if (_disposed) return;
+    demandes = results[0] as List<Demande>;
+    tournee = results[1] as Tournee;
+    arrets = tournee!.stops;
     notifyListeners();
   }
 
@@ -120,8 +158,9 @@ class DistributorDataController extends ChangeNotifier {
 
   Future<void> _reloadDemandes() async {
     try {
-      demandes = await repository.getDemandes();
+      final loaded = await repository.getDemandes();
       if (_disposed) return;
+      demandes = loaded;
       notifyListeners();
     } catch (loadError) {
       if (_disposed) return;
@@ -134,13 +173,12 @@ class DistributorDataController extends ChangeNotifier {
     try {
       final loaded = await Future.wait<Object>([
         repository.getDemandes(),
-        repository.getArrets(),
         repository.getTournee(),
       ]);
       if (_disposed) return;
       demandes = loaded[0] as List<Demande>;
-      arrets = loaded[1] as List<Arret>;
-      tournee = loaded[2] as Tournee;
+      tournee = loaded[1] as Tournee;
+      arrets = tournee!.stops;
       error = null;
       notifyListeners();
     } catch (loadError) {

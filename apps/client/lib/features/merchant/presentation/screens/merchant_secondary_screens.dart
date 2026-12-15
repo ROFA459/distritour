@@ -725,7 +725,7 @@ class MerchantHistoryScreen extends StatelessWidget {
         title: 'Historique des commandes',
         subtitle: 'Vos demandes du premier au dernier colis.',
         children: [
-          if (state.loading && state.demandesItems.isEmpty)
+          if (state.demandesLoading && state.demandesItems.isEmpty)
             const Center(child: CircularProgressIndicator())
           else if (state.error != null && state.demandesItems.isEmpty)
             AppCard(child: Text(state.error!))

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:distritour_shared/core/config/app_config.dart';
 import 'package:distritour_shared/core/services/api.dart';
 import 'package:distritour_shared/distri_tour_app.dart';
@@ -21,26 +23,32 @@ void main() async {
   final distributeurs = ApiDistributeurRepository();
   final notifications = ApiNotificationRepository();
   final catalogue = ApiCatalogueRepository();
+  final merchantState = MerchantDataController(
+    demandes: demandes,
+    stock: stock,
+    profil: profil,
+    distributeurs: distributeurs,
+    notifications: notifications,
+    catalogue: catalogue,
+  );
+  final distributorState = DistributorDataController(repository: distributeur);
+
+  Api.onSessionReady = () async {
+    if (Api.role == 'client') {
+      await merchantState.load();
+    } else if (Api.role == 'livreur') {
+      await distributorState.load();
+    }
+  };
+  if (Api.connecte) {
+    unawaited(Api.onSessionReady!());
+  }
 
   runApp(
     MultiProvider(
       providers: [
-        ChangeNotifierProvider(
-          create: (_) => MerchantDataController(
-            demandes: demandes,
-            stock: stock,
-            profil: profil,
-            distributeurs: distributeurs,
-            notifications: notifications,
-            catalogue: catalogue,
-          )..load(),
-          lazy: true,
-        ),
-        ChangeNotifierProvider(
-          create: (_) =>
-              DistributorDataController(repository: distributeur)..load(),
-          lazy: true,
-        ),
+        ChangeNotifierProvider.value(value: merchantState),
+        ChangeNotifierProvider.value(value: distributorState),
       ],
       child: const DistriTourClientApp(),
     ),
