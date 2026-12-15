@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// Server answer deadline. The tour endpoint chains client_service then the
+/// external routing service (OSRM), so it needs more than a couple of seconds.
+const _delaiRequete = Duration(seconds: 20);
 
 /// Fixed address, when given: `flutter run --dart-define=API_URL=http://...`.
 const _configuredBaseUrl = String.fromEnvironment('API_URL');
@@ -18,8 +21,8 @@ String customBaseUrl = '';
 
 /// Tried in order until one answers; the winner becomes [customBaseUrl].
 List<String> get _candidateBaseUrls => <String>[
-  customBaseUrl,
-  _configuredBaseUrl,
+  _configuredBaseUrl, // an explicit --dart-define always wins
+  customBaseUrl, // then the address that answered last time
   _passerelleTailscale,
   'http://100.109.241.111', // same gateway on port 80
   'http://10.0.2.2:8088', // Android emulator -> host machine
@@ -29,6 +32,15 @@ List<String> get _candidateBaseUrls => <String>[
 String _sansSlashFinal(String url) => url.replaceFirst(RegExp(r'/$'), '');
 
 String get baseUrl => _candidateBaseUrls.first;
+
+/// Addresses a request is allowed to try.
+///
+/// Without a session we probe the whole list to find a reachable server. With
+/// a session we must stay on the server that issued the token: switching would
+/// get the token rejected elsewhere and log the user out without warning.
+@visibleForTesting
+List<String> adressesCandidates({required bool avecSession}) =>
+    avecSession ? [baseUrl] : _candidateBaseUrls;
 
 class ApiException implements Exception {
   final int status; // 0 = no connection, 401 = login needed, 409 = conflict
@@ -155,17 +167,16 @@ class Api {
         token = data['access'] as String;
         if (data['refresh'] is String) refreshToken = data['refresh'] as String;
         await _sauverSession();
+      } on ApiException {
+        rethrow;
       } on TimeoutException {
         throw ApiException(
           0,
           'Le serveur ne répond pas. Vérifiez votre connexion.',
         );
-      } on SocketException {
-        throw ApiException(
-          0,
-          'Connexion impossible au serveur. Vérifiez votre réseau.',
-        );
-      } on http.ClientException {
+      } catch (_) {
+        // SocketException on mobile/desktop, XHR failure on the web: dart:io
+        // cannot be imported here or the web build stops compiling.
         throw ApiException(
           0,
           'Connexion impossible au serveur. Vérifiez votre réseau.',
@@ -187,7 +198,7 @@ class Api {
     Map<String, String>? query,
     bool retriedAfterRefresh = false,
   }) async {
-    final candidateUrls = _candidateBaseUrls;
+    final candidateUrls = adressesCandidates(avecSession: token != null);
     http.Response? r;
 
     for (final host in candidateUrls) {
@@ -203,22 +214,22 @@ class Api {
           case 'POST':
             r = await http
                 .post(uri, headers: headers, body: body)
-                .timeout(const Duration(seconds: 5));
+                .timeout(_delaiRequete);
             break;
           case 'PATCH':
             r = await http
                 .patch(uri, headers: headers, body: body)
-                .timeout(const Duration(seconds: 5));
+                .timeout(_delaiRequete);
             break;
           case 'DELETE':
             r = await http
                 .delete(uri, headers: headers)
-                .timeout(const Duration(seconds: 5));
+                .timeout(_delaiRequete);
             break;
           default:
             r = await http
                 .get(uri, headers: headers)
-                .timeout(const Duration(seconds: 5));
+                .timeout(_delaiRequete);
         }
         await _memoriserUrl(host);
         break;
