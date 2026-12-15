@@ -58,12 +58,17 @@ class Api {
   static int? userId;
   static String? refreshToken;
   static final ValueNotifier<int> sessionChanges = ValueNotifier(0);
+
+  /// Appelé une fois la session ouverte, pour ne charger que les données du
+  /// rôle connecté au lieu de tout précharger avant même la connexion.
+  static Future<void> Function()? onSessionReady;
   static const _storage = FlutterSecureStorage();
   static Future<void>? _refreshing;
 
   // ---------- session (survives app restart) ----------
   static Future<void> chargerSession() async {
     final p = await SharedPreferences.getInstance();
+    await p.remove('customBaseUrl'); // ancienne clé des builds à bascule
     customBaseUrl = p.getString('baseUrl') ?? '';
     token = await _storage.read(key: 'access_token') ?? p.getString('token');
     refreshToken = await _storage.read(key: 'refresh_token');

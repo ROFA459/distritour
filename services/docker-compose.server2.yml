@@ -4,7 +4,7 @@ x-env: &env
   DB_PASSWORD: ${DB_PASSWORD:-distritour}
   CONSUL_URL: http://${INFRA_IP}:8500
   RABBITMQ_URL: ${RABBITMQ_URL:-amqp://guest:guest@${INFRA_IP}:5672/}
-  SERVICE_ADDRESS: ${MY_IP}        # address that Consul and Traefik will use to reach this server
+  SERVICE_ADDRESS: ${AUTH_TAILSCALE_IP:-100.127.193.109}   # adresse vue par Consul et Traefik
 
 services:
   auth:

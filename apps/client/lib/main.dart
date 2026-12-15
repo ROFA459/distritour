@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:distritour_shared/core/config/app_config.dart';
 import 'package:distritour_shared/core/services/api.dart';
 import 'package:distritour_shared/distri_tour_app.dart';
@@ -22,24 +24,37 @@ void main() async {
   final notifications = ApiNotificationRepository();
   final catalogue = ApiCatalogueRepository();
 
+  final merchantState = MerchantDataController(
+    demandes: demandes,
+    stock: stock,
+    profil: profil,
+    distributeurs: distributeurs,
+    notifications: notifications,
+    catalogue: catalogue,
+  );
+  final distributorState = DistributorDataController(repository: distributeur);
+
+  /// Ne charge que les données du rôle connecté : avant, les deux espaces
+  /// appelaient l'API dès le démarrage, donc avant même la connexion.
+  Future<void> chargerDonneesDuRole() async {
+    if (Api.role == 'client') {
+      await merchantState.load();
+    } else if (Api.role == 'livreur') {
+      await distributorState.load();
+    }
+  }
+
+  Api.onSessionReady = chargerDonneesDuRole;
+  if (Api.connecte) unawaited(chargerDonneesDuRole());
+
   runApp(
     MultiProvider(
       providers: [
-        ChangeNotifierProvider(
-          create: (_) => MerchantDataController(
-            demandes: demandes,
-            stock: stock,
-            profil: profil,
-            distributeurs: distributeurs,
-            notifications: notifications,
-            catalogue: catalogue,
-          )..load(),
-          lazy: true,
+        ChangeNotifierProvider<MerchantDataController>.value(
+          value: merchantState,
         ),
-        ChangeNotifierProvider(
-          create: (_) =>
-              DistributorDataController(repository: distributeur)..load(),
-          lazy: true,
+        ChangeNotifierProvider<DistributorDataController>.value(
+          value: distributorState,
         ),
       ],
       child: const DistriTourClientApp(),

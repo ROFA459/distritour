@@ -3,7 +3,7 @@ import random
 
 import requests
 from django.db import IntegrityError, transaction
-from django.db.models import F
+from django.db.models import F, Q
 from rest_framework import viewsets
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.exceptions import APIException, ValidationError
@@ -98,7 +98,20 @@ class StockViewSet(viewsets.ModelViewSet):
     permission_classes = [RoleMetier]
 
     def get_queryset(self):
-        qs = Stock.objects.filter(owner_id=int(self.request.user.id)).order_by("produit")  # RG15
+        owner = int(self.request.user.id)
+        role = self.request.auth["role"]
+        if role == "livreur":
+            # Classify stock created before owner_role existed using its authenticated owner.
+            Stock.objects.filter(owner_id=owner, owner_role="client").update(
+                owner_role="livreur"
+            )
+        if self.action == "list" and role == "client":
+            qs = Stock.objects.filter(
+                Q(owner_id=owner, owner_role=role) | Q(owner_role="livreur")
+            )
+        else:
+            qs = Stock.objects.filter(owner_id=owner, owner_role=role)
+        qs = qs.order_by("produit")
         if self.request.query_params.get("faible"):
             qs = qs.filter(quantite__lte=F("seuil_min"))
         return qs
@@ -106,9 +119,14 @@ class StockViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def perform_create(self, serializer):
         owner = int(self.request.user.id)
-        if Stock.objects.filter(owner_id=owner, produit__iexact=serializer.validated_data["produit"]).exists():
+        role = self.request.auth["role"]
+        if Stock.objects.filter(
+            owner_id=owner,
+            owner_role=role,
+            produit__iexact=serializer.validated_data["produit"],
+        ).exists():
             raise ValidationError({"produit": "Produit déjà enregistré: modifiez-le au lieu de créer un doublon"})
-        stock = serializer.save(owner_id=owner)
+        stock = serializer.save(owner_id=owner, owner_role=role)
         journaliser(stock, stock.quantite, "création")
 
     @transaction.atomic
@@ -215,11 +233,7 @@ def catalogue(request):
     Filters: `q` (search), `distributeur` (one distributor), `lat`/`lng` (adds the
     distance to each distributor), `disponible=0` (keep the out-of-stock lines).
     """
-    fiches = fiches_livreurs(request)
-    if not fiches:
-        return Response({"detail": "Catalogue indisponible: service des comptes injoignable"}, status=502)
-
-    produits = Stock.objects.filter(owner_id__in=fiches.keys())
+    produits = Stock.objects.filter(owner_role="livreur")
     if request.query_params.get("disponible") != "0":
         produits = produits.filter(quantite__gt=0)
     cherche = request.query_params.get("q", "").strip()
@@ -238,9 +252,14 @@ def catalogue(request):
     except (KeyError, ValueError, TypeError):
         pass
 
+    produits = list(produits.order_by("produit", "owner_id"))
+    # auth ne sert plus qu'a nommer les distributeurs: s'il est injoignable on
+    # renvoie quand meme le catalogue, avec des noms vides.
+    fiches = fiches_livreurs(request, ids={p.owner_id for p in produits})
+
     lignes = []
-    for produit in produits.order_by("produit", "owner_id"):
-        fiche = fiches[produit.owner_id]
+    for produit in produits:
+        fiche = fiches.get(produit.owner_id, {})
         distance = None
         if depart and fiche.get("lat") is not None and fiche.get("lng") is not None:
             distance = round(haversine(depart, (fiche["lat"], fiche["lng"])), 2)

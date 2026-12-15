@@ -23,8 +23,8 @@ class DistributorDataController extends ChangeNotifier {
   Tournee? tournee;
   ProfilDistributeur? profil;
   bool loading = false;
-  double searchRadiusKm = 25;
   String? error;
+  double searchRadiusKm = 25;
   ChangeNotifier? _repositoryNotifier;
   bool _disposed = false;
 
@@ -51,30 +51,38 @@ class DistributorDataController extends ChangeNotifier {
     loading = true;
     error = null;
     notifyListeners();
-    try {
-      final results = await Future.wait<Object>([
-        repository.getDemandes(),
-        repository.getArrets(),
-        repository.getStock(),
-        repository.getTournee(),
-        repository.getProfil(),
-        repository.getNotifications(),
-      ]);
-      demandes = results[0] as List<Demande>;
-      arrets = results[1] as List<Arret>;
-      stock = results[2] as List<ProduitStock>;
-      tournee = results[3] as Tournee;
-      profil = results[4] as ProfilDistributeur;
-      notifications = results[5] as List<NotificationMerchant>;
-      searchRadiusKm = profil!.serviceRadiusKm.toDouble();
+    final erreurs = <String>[];
+    await Future.wait([
+      _chargerSection('Demandes', () async {
+        demandes = await repository.getDemandes();
+      }, erreurs),
+      _chargerSection('Arrêts', () async {
+        arrets = await repository.getArrets();
+      }, erreurs),
+      _chargerSection('Stock', () async {
+        stock = await repository.getStock();
+      }, erreurs),
+      _chargerSection('Tournée', () async {
+        tournee = await repository.getTournee();
+      }, erreurs),
+      _chargerSection('Profil', () async {
+        profil = await repository.getProfil();
+      }, erreurs),
+      _chargerSection('Notifications', () async {
+        notifications = await repository.getNotifications();
+      }, erreurs),
+    ]);
+    final profilCharge = profil;
+    if (profilCharge != null) {
+      searchRadiusKm = profilCharge.serviceRadiusKm.toDouble();
       repository.setSearchRadius(searchRadiusKm);
-    } catch (loadError) {
-      error = '$loadError';
-    } finally {
-      loading = false;
-      notifyListeners();
     }
+    // une section en panne n'efface plus les autres écrans
+    error = erreurs.isEmpty ? null : erreurs.join('\n');
+    loading = false;
+    notifyListeners();
   }
+
 
   Future<void> updateDemandeStatus(String id, StatutDemande status) async {
     await repository.updateDemandeStatus(id, status);
@@ -131,22 +139,34 @@ class DistributorDataController extends ChangeNotifier {
   }
 
   Future<void> _reloadSharedData() async {
+    final erreurs = <String>[];
+    await Future.wait([
+      _chargerSection('Demandes', () async {
+        demandes = await repository.getDemandes();
+      }, erreurs),
+      _chargerSection('Arrêts', () async {
+        arrets = await repository.getArrets();
+      }, erreurs),
+      _chargerSection('Tournée', () async {
+        tournee = await repository.getTournee();
+      }, erreurs),
+    ]);
+    if (_disposed) return;
+    error = erreurs.isEmpty ? null : erreurs.join('\n');
+    notifyListeners();
+  }
+
+  /// Charge une section sans faire tomber les autres : une panne isolée
+  /// n'efface plus tout l'écran, elle s'ajoute simplement aux erreurs.
+  Future<void> _chargerSection(
+    String section,
+    Future<void> Function() charger,
+    List<String> erreurs,
+  ) async {
     try {
-      final loaded = await Future.wait<Object>([
-        repository.getDemandes(),
-        repository.getArrets(),
-        repository.getTournee(),
-      ]);
-      if (_disposed) return;
-      demandes = loaded[0] as List<Demande>;
-      arrets = loaded[1] as List<Arret>;
-      tournee = loaded[2] as Tournee;
-      error = null;
-      notifyListeners();
-    } catch (loadError) {
-      if (_disposed) return;
-      error = '$loadError';
-      notifyListeners();
+      await charger();
+    } on Exception catch (exception) {
+      erreurs.add('$section: $exception');
     }
   }
 

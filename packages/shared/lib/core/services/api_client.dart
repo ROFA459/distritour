@@ -67,6 +67,8 @@ class ApiClient {
         refresh: refresh is String ? refresh : access,
       );
     }
+    final loadSessionData = Api.onSessionReady;
+    if (loadSessionData != null) unawaited(loadSessionData());
     return data;
   }
 

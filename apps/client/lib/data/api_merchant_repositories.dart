@@ -7,6 +7,7 @@ import 'merchant_repositories.dart';
 class ApiDemandeRepository extends ChangeNotifier implements DemandeRepository {
   @override
   Future<List<Demande>> getDemandes() async {
+    if (!Api.connecte) return const [];
     final list = await Api.mesDemandes();
     return list.map((item) {
       final map = item as Map<String, dynamic>;
@@ -118,6 +119,7 @@ class ApiDemandeRepository extends ChangeNotifier implements DemandeRepository {
 class ApiStockRepository implements StockRepository {
   @override
   Future<List<Produit>> getStock() async {
+    if (!Api.connecte) return const [];
     final list = await Api.stock();
     return list.map((item) {
       final map = item as Map<String, dynamic>;
@@ -169,6 +171,7 @@ class ApiProfilRepository implements ProfilRepository {
 class ApiCatalogueRepository implements CatalogueRepository {
   @override
   Future<List<ProduitCatalogue>> getCatalogue({String recherche = ''}) async {
+    if (!Api.connecte) return const [];
     // the position is optional: without it the API simply omits the distance
     double? lat;
     double? lng;
@@ -212,6 +215,7 @@ class ApiDistributeurRepository implements DistributeurRepository {
 class ApiNotificationRepository implements NotificationRepository {
   @override
   Future<List<NotificationMerchant>> getNotifications() async {
+    if (!Api.connecte) return const [];
     final list = await Api.notifications();
     return list.map((item) {
       final map = item as Map<String, dynamic>;

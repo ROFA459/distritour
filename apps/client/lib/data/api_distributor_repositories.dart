@@ -14,6 +14,7 @@ class ApiDistributorRepository extends ChangeNotifier
 
   @override
   Future<List<Demande>> getDemandes() async {
+    if (!Api.connecte) return const [];
     final profile = await profilCourant();
     final location = await positionCourante();
     final radius =
@@ -105,6 +106,7 @@ class ApiDistributorRepository extends ChangeNotifier
 
   @override
   Future<List<ProduitStock>> getStock() async {
+    if (!Api.connecte) return const [];
     final list = await Api.stock();
     return list.map<ProduitStock>((item) {
       final map = item as Map<String, dynamic>;
@@ -226,6 +228,7 @@ class ApiDistributorRepository extends ChangeNotifier
 
   @override
   Future<List<NotificationMerchant>> getNotifications() async {
+    if (!Api.connecte) return const [];
     final list = await Api.notifications();
     return list.map<NotificationMerchant>((item) {
       final map = item as Map<String, dynamic>;
