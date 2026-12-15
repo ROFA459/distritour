@@ -95,7 +95,7 @@ class MerchantStoreProfileScreen extends StatelessWidget {
                   behavior: SnackBarBehavior.floating,
                 ),
               );
-              context.go(AppRoutes.login);
+              context.go(AppRoutes.welcome);
             },
           ),
         ],

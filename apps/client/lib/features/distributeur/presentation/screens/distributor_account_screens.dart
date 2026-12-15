@@ -1,9 +1,9 @@
 import 'package:distritour_shared/core/routing/app_routes.dart';
-import 'package:distritour_shared/core/services/api_client.dart';
 import 'package:distritour_shared/core/theme/app_colors.dart';
 import 'package:distritour_shared/core/theme/app_text_styles.dart';
 import 'package:distritour_shared/core/widgets/app_button.dart';
 import 'package:distritour_shared/core/widgets/app_card.dart';
+import 'package:distritour_shared/core/widgets/deconnexion.dart';
 import 'package:distritour_shared/core/widgets/app_header.dart';
 import 'package:distritour_shared/core/widgets/app_text_field.dart';
 import 'package:distritour_shared/core/widgets/page_title.dart';
@@ -87,7 +87,7 @@ class DistributorAccountScreen extends StatelessWidget {
               AppButton(
                 text: 'Se déconnecter',
                 type: AppButtonType.outlined,
-                onPressed: () => _confirmLogout(context),
+                onPressed: () => confirmerDeconnexion(context),
               ),
             ],
           ),
@@ -96,29 +96,6 @@ class DistributorAccountScreen extends StatelessWidget {
     );
   }
 
-  Future<void> _confirmLogout(BuildContext context) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Se déconnecter ?'),
-        content: const Text('Voulez-vous vraiment vous déconnecter ?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Annuler'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Se déconnecter'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !context.mounted) return;
-    await ApiClient.logout();
-    if (!context.mounted) return;
-    context.go(AppRoutes.login);
-  }
 }
 
 class DistributorProfileScreen extends StatefulWidget {

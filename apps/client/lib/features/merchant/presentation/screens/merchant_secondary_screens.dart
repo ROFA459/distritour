@@ -7,6 +7,7 @@ import 'package:distritour_shared/core/widgets/app_header.dart';
 import 'package:distritour_shared/core/widgets/page_title.dart';
 import 'package:distritour_shared/core/widgets/status_badge.dart';
 import 'package:distritour_shared/core/services/api.dart';
+import 'package:distritour_shared/core/widgets/deconnexion.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:go_router/go_router.dart';
@@ -194,30 +195,7 @@ class MerchantAccountMenuScreen extends StatelessWidget {
           text: 'Se déconnecter',
           type: AppButtonType.outlined,
           icon: Icons.logout,
-          onPressed: () =>
-              showDialog<bool>(
-                context: context,
-                builder: (dialogContext) => AlertDialog(
-                  title: const Text('Se déconnecter'),
-                  content: const Text(
-                    'Voulez-vous vraiment vous déconnecter ?',
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(dialogContext, false),
-                      child: const Text('Annuler'),
-                    ),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(dialogContext, true),
-                      child: const Text('Déconnexion'),
-                    ),
-                  ],
-                ),
-              ).then((confirmed) {
-                if (confirmed == true && context.mounted) {
-                  context.go(AppRoutes.login);
-                }
-              }),
+          onPressed: () => confirmerDeconnexion(context),
         ),
       ],
     );
