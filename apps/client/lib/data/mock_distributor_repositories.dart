@@ -17,6 +17,9 @@ class MockDistributorRepository extends ChangeNotifier
   final DemandeRepository demandes;
   ChangeNotifier? _demandesNotifier;
 
+  @override
+  void setSearchRadius(double value) {}
+
   final List<ProduitStock> _stock = [
     const ProduitStock(
       id: 'milk',
@@ -75,7 +78,7 @@ class MockDistributorRepository extends ChangeNotifier
   Future<List<Demande>> getDemandes() => demandes.getDemandes();
 
   @override
-  Future<Demande> updateDemandeStatus(String id, StatutDemande status) async {
+  Future<void> updateDemandeStatus(String id, StatutDemande status) async {
     final request = (await demandes.getDemandes()).where(
       (item) => item.id == id,
     );
@@ -84,11 +87,16 @@ class MockDistributorRepository extends ChangeNotifier
     }
 
     final current = request.first;
-    if (status == StatutDemande.enCours &&
+    if (status == StatutDemande.acceptee &&
         current.statut != StatutDemande.enAttente) {
       throw StateError('Cette demande n’est plus disponible.');
     }
-    return demandes.modifier(current.copyWith(statut: status));
+    if (status == StatutDemande.enCours &&
+        current.statut != StatutDemande.enAttente &&
+        current.statut != StatutDemande.acceptee) {
+      throw StateError('Cette demande n’est plus disponible.');
+    }
+    await demandes.modifier(current.copyWith(statut: status));
   }
 
   @override
@@ -126,7 +134,11 @@ class MockDistributorRepository extends ChangeNotifier
   @override
   Future<List<Arret>> getArrets() async {
     final accepted = (await demandes.getDemandes())
-        .where((item) => item.statut == StatutDemande.enCours)
+        .where(
+          (item) =>
+              item.statut == StatutDemande.acceptee ||
+              item.statut == StatutDemande.enCours,
+        )
         .toList();
     return List<Arret>.unmodifiable(
       accepted.asMap().entries.map(
@@ -174,6 +186,40 @@ class MockDistributorRepository extends ChangeNotifier
   Future<ProfilDistributeur> updateProfil(ProfilDistributeur profil) async {
     _profil = profil;
     return _profil;
+  }
+
+  final List<NotificationMerchant> _notifications = [
+    const NotificationMerchant(
+      id: '1',
+      titre: 'Nouvelle demande dans votre rayon',
+      message: 'Épicerie El Baraka · 12 cartons de lait.',
+      date: "À l'instant",
+    ),
+    const NotificationMerchant(
+      id: '2',
+      titre: 'Tournée démarrée',
+      message: 'Vos 3 arrêts sont confirmés.',
+      date: 'Aujourd’hui',
+      lue: true,
+    ),
+  ];
+
+  @override
+  Future<List<NotificationMerchant>> getNotifications() async => _notifications;
+
+  @override
+  Future<void> marquerNotificationLue(String id) async {
+    final index = _notifications.indexWhere((item) => item.id == id);
+    if (index < 0) return;
+    final lue = _notifications[index];
+    _notifications[index] = NotificationMerchant(
+      id: lue.id,
+      titre: lue.titre,
+      message: lue.message,
+      date: lue.date,
+      lue: true,
+    );
+    notifyListeners();
   }
 
   @override

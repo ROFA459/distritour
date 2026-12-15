@@ -7,6 +7,7 @@ class Stock(models.Model):
     owner_id = models.IntegerField()
     produit = models.CharField(max_length=100)
     description = models.CharField(max_length=200, blank=True)
+    unite = models.CharField(max_length=20, blank=True)  # carton, sac, caisse...
     quantite = models.PositiveIntegerField(default=0)   # RG16: never below zero
     seuil_min = models.PositiveIntegerField(default=0)
 

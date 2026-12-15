@@ -54,3 +54,6 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Archives de travail (ne jamais committer: GitHub refuse > 100 Mo)
+*.zip

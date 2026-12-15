@@ -65,6 +65,20 @@ class _DistributorStockScreenState extends State<DistributorStockScreen> {
                   title: 'Mon stock',
                   subtitle: 'Vos produits prêts à prendre la route.',
                 ),
+                if (state.loading && state.stock.isEmpty)
+                  const Center(child: CircularProgressIndicator())
+                else if (state.error != null && state.stock.isEmpty)
+                  AppCard(
+                    child: Column(
+                      children: [
+                        Text(state.error!),
+                        TextButton(
+                          onPressed: state.load,
+                          child: const Text('Réessayer'),
+                        ),
+                      ],
+                    ),
+                  ),
                 SizedBox(height: 16.h),
                 DarkCard(
                   child: Column(
@@ -187,6 +201,7 @@ class _DistributorAddStockScreenState extends State<DistributorAddStockScreen> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _name;
   late final TextEditingController _packaging;
+  late final TextEditingController _unit;
   late final TextEditingController _quantity;
   late final TextEditingController _threshold;
 
@@ -196,6 +211,7 @@ class _DistributorAddStockScreenState extends State<DistributorAddStockScreen> {
     final product = widget.product;
     _name = TextEditingController(text: product?.name ?? '');
     _packaging = TextEditingController(text: product?.packaging ?? '');
+    _unit = TextEditingController(text: product?.unit ?? 'colis');
     _quantity = TextEditingController(text: '${product?.quantity ?? 0}');
     _threshold = TextEditingController(
       text: '${product?.alertThreshold ?? 10}',
@@ -206,6 +222,7 @@ class _DistributorAddStockScreenState extends State<DistributorAddStockScreen> {
   void dispose() {
     _name.dispose();
     _packaging.dispose();
+    _unit.dispose();
     _quantity.dispose();
     _threshold.dispose();
     super.dispose();
@@ -242,6 +259,17 @@ class _DistributorAddStockScreenState extends State<DistributorAddStockScreen> {
                 label: 'Conditionnement',
                 hint: 'Pack de 6 × 1,5 L',
                 controller: _packaging,
+              ),
+              SizedBox(height: 12.h),
+              AppTextField(
+                label: 'Unité de commande',
+                hint: 'colis, carton, sac…',
+                controller: _unit,
+              ),
+              SizedBox(height: 4.h),
+              Text(
+                'L’unité et le conditionnement s’affichent dans le catalogue des commerçants.',
+                style: AppTextStyles.caption,
               ),
               SizedBox(height: 12.h),
               AppTextField(
@@ -305,7 +333,7 @@ class _DistributorAddStockScreenState extends State<DistributorAddStockScreen> {
         packaging: _packaging.text.trim(),
         quantity: int.parse(_quantity.text),
         alertThreshold: int.parse(_threshold.text),
-        unit: old?.unit ?? 'colis',
+        unit: _unit.text.trim().isEmpty ? 'colis' : _unit.text.trim(),
       ),
     );
     await state.refreshStock();
@@ -409,11 +437,6 @@ class _DistributorStatsScreenState extends State<DistributorStatsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(data.title),
-                        if (_period == StatsPeriod.week)
-                          Align(
-                            alignment: AlignmentDirectional.centerEnd,
-                            child: Text('+6 vs semaine passée'),
-                          ),
                         SizedBox(height: 6.h),
                         Text(
                           _formatNumber(data.deliveries),
@@ -439,16 +462,12 @@ class _DistributorStatsScreenState extends State<DistributorStatsScreen> {
                           style: AppTextStyles.titleSmall,
                         ),
                         SizedBox(height: 18.h),
-                        BarChart(data: data),
-                        SizedBox(height: 10.h),
-                        Text(
-                          _period == StatsPeriod.week
-                              ? 'Jeudi, votre journée la plus active.'
-                              : _period == StatsPeriod.month
-                              ? 'Livraisons par semaine · Novembre'
-                              : 'Janvier → novembre · Décembre non commencé',
-                          style: AppTextStyles.caption,
-                        ),
+                        if (data.chartValues.isNotEmpty)
+                          BarChart(data: data)
+                        else
+                          const Text(
+                            'Le détail des livraisons par période n’est pas fourni par le serveur.',
+                          ),
                       ],
                     ),
                   ),
@@ -457,56 +476,30 @@ class _DistributorStatsScreenState extends State<DistributorStatsScreen> {
                     children: [
                       Expanded(
                         child: _MetricTile(
-                          value: '${data.distanceKm.toStringAsFixed(1)} km',
+                          value: data.distanceKm == null
+                              ? 'Indisponible'
+                              : '${data.distanceKm!.toStringAsFixed(1)} km',
                           label: 'Distance parcourue',
                         ),
                       ),
                       SizedBox(width: 10.w),
                       Expanded(
                         child: _MetricTile(
-                          value: '${data.onTimePercent} %',
+                          value: data.onTimePercent == null
+                              ? 'Indisponible'
+                              : '${data.onTimePercent} %',
                           label: 'Livraisons à l’heure',
                         ),
                       ),
                     ],
                   ),
-                  if (_period == StatsPeriod.week) ...[
-                    SizedBox(height: 12.h),
-                    AppCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('À l’heure, tout simplement.'),
-                          SizedBox(height: 8.h),
-                          Text(
-                            '36 / 38',
-                            style: AppTextStyles.titleLarge.copyWith(
-                              color: AppColors.deliveryGreen,
-                            ),
-                          ),
-                          const LinearProgressIndicator(
-                            value: .95,
-                            color: AppColors.deliveryGreen,
-                            backgroundColor: AppColors.mint,
-                          ),
-                          SizedBox(height: 6.h),
-                          const Text(
-                            '36 à l’heure · 2 en retard cette semaine',
-                          ),
-                        ],
-                      ),
-                    ),
-                  ] else ...[
-                    SizedBox(height: 12.h),
-                    AppButton(
-                      text: _period == StatsPeriod.month
-                          ? 'Voir le détail du mois →'
-                          : 'Voir novembre en détail →',
-                      type: AppButtonType.outlined,
-                      onPressed: () =>
-                          context.push(AppRoutes.distributorStatsDetail),
-                    ),
-                  ],
+                  SizedBox(height: 12.h),
+                  AppButton(
+                    text: 'Voir le détail disponible →',
+                    type: AppButtonType.outlined,
+                    onPressed: () =>
+                        context.push(AppRoutes.distributorStatsDetail),
+                  ),
                 ],
               ],
             ),
@@ -611,62 +604,53 @@ class DistributorStatsDetailScreen extends StatelessWidget {
                 SizedBox(height: 18.h),
                 PageTitle(
                   title: 'Détail des statistiques',
-                  subtitle: data?.subtitle ?? 'Novembre 2026 · Au 24 novembre',
+                  subtitle: data?.subtitle ?? 'Période sélectionnée',
                 ),
                 SizedBox(height: 14.h),
                 DarkCard(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('${data?.deliveries ?? 152} livraisons'),
-                      const Text('38 livraisons par semaine en moyenne'),
+                      Text('${data?.deliveries ?? 0} livraisons'),
+                      const Text('Total disponible auprès du serveur'),
                     ],
                   ),
                 ),
                 SizedBox(height: 14.h),
-                Text(
-                  'Répartition par semaine',
-                  style: AppTextStyles.titleMedium,
-                ),
-                for (final (label, amount) in const [
-                  ('1–7 novembre', 36),
-                  ('8–14 novembre', 37),
-                  ('15–21 novembre', 41),
-                  ('22–24 novembre', 38),
-                ])
-                  AppCard(
-                    margin: EdgeInsets.only(top: 8.h),
-                    child: Row(
-                      children: [
-                        Expanded(child: Text(label)),
-                        Text('$amount livraisons'),
-                      ],
-                    ),
+                Text('Données détaillées', style: AppTextStyles.titleMedium),
+                AppCard(
+                  margin: EdgeInsets.only(top: 8.h),
+                  child: Text(
+                    data?.chartValues.isNotEmpty == true
+                        ? 'Les détails sont disponibles dans le graphique.'
+                        : 'Le serveur ne fournit pas encore de répartition par semaine.',
                   ),
+                ),
                 SizedBox(height: 14.h),
                 AppCard(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Qualité de service',
+                        'Indicateurs disponibles',
                         style: AppTextStyles.titleSmall,
-                      ),
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('À l’heure'),
-                        trailing: const Text('145 / 152'),
-                      ),
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('Livraisons en retard'),
-                        trailing: const Text('7'),
                       ),
                       ListTile(
                         contentPadding: EdgeInsets.zero,
                         title: const Text('Distance parcourue'),
                         trailing: Text(
-                          '${data?.distanceKm.toStringAsFixed(1) ?? '498,4'} km',
+                          data?.distanceKm == null
+                              ? 'Indisponible'
+                              : '${data!.distanceKm!.toStringAsFixed(1)} km',
+                        ),
+                      ),
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Livraisons à l’heure'),
+                        trailing: Text(
+                          data?.onTimePercent == null
+                              ? 'Indisponible'
+                              : '${data!.onTimePercent} %',
                         ),
                       ),
                     ],

@@ -4,7 +4,6 @@ import 'package:distritour_shared/core/theme/app_colors.dart';
 import 'package:distritour_shared/core/theme/app_text_styles.dart';
 import 'package:distritour_shared/core/widgets/app_button.dart';
 import 'package:distritour_shared/core/widgets/app_card.dart';
-import 'package:distritour_shared/core/services/api.dart';
 
 /// Écran d'accueil de l'application COMMERÇANT - Développé pour le vendeur / boutique
 class MerchantHomeScreen extends StatelessWidget {

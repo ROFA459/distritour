@@ -1,7 +1,8 @@
 from datetime import timedelta
 
 from django.db import IntegrityError
-from django.db.models import Count, Q
+from django.db import transaction
+from django.db.models import Avg, Count, Q
 from django.utils import timezone
 from rest_framework import viewsets
 from rest_framework.decorators import action
@@ -9,9 +10,17 @@ from rest_framework.exceptions import APIException, PermissionDenied
 from rest_framework.response import Response
 
 from .events import publier
-from .models import Demande, Evaluation, Notification
+from .models import Demande, DriverCapacityLock, Evaluation, Notification
 from .serializers import DemandeSerializer, EvaluationSerializer, NotificationSerializer
-from .services import DUREE_EXPIRATION_H, MAX_DEMANDES, distance_km, expirer
+from .services import (
+    DUREE_EXPIRATION_H,
+    MAX_DEMANDES,
+    distance_km,
+    expirer,
+    liberer_stock,
+    profil_auth,
+    reserver_stock,
+)
 
 ACTIFS = ("acceptee", "en_cours")
 
@@ -37,6 +46,12 @@ class DemandeViewSet(viewsets.ModelViewSet):
         if self.role != role:
             raise PermissionDenied(f"Réservé au rôle {role}")
 
+    @staticmethod
+    def _nom(profile):
+        """first_name is often empty: fall back to the account name."""
+        complet = f"{profile.get('first_name') or ''} {profile.get('last_name') or ''}".strip()
+        return (complet or profile.get("username") or "")[:100]
+
     def get_queryset(self):
         qs = Demande.objects.prefetch_related("lignes").order_by("-created_at")
         if self.role == "client":
@@ -44,7 +59,12 @@ class DemandeViewSet(viewsets.ModelViewSet):
             statut = self.request.query_params.get("statut")
             return qs.filter(statut=statut) if statut else qs
         if self.role == "livreur":
-            return qs.filter(Q(statut="en_attente") | Q(livreur_id=self.uid))
+            # open requests nobody addressed + everything addressed to me or taken by me
+            return qs.filter(
+                Q(statut="en_attente", distributeur_id__isnull=True)
+                | Q(distributeur_id=self.uid)
+                | Q(livreur_id=self.uid)
+            )
         return qs.none()
 
     # ---------- CRUD ----------
@@ -59,17 +79,27 @@ class DemandeViewSet(viewsets.ModelViewSet):
         except (KeyError, ValueError):
             return Response({"detail": "lat et lng obligatoires"}, status=400)
         proches = []
-        for d in Demande.objects.filter(statut="en_attente").prefetch_related("lignes"):
+        ouvertes = Demande.objects.filter(statut="en_attente").prefetch_related("lignes")
+        for d in ouvertes:
             km = distance_km(lat, lng, d.lat, d.lng)
-            if km <= rayon:
-                d.distance_km = round(km, 2)
+            d.distance_km = round(km, 2)
+            # a request addressed to me stays visible whatever the distance,
+            # the others only inside my radius and only if nobody was addressed
+            if d.distributeur_id == self.uid or (d.distributeur_id is None and km <= rayon):
                 proches.append(d)
         proches.sort(key=lambda d: d.distance_km)
         return Response(self.get_serializer(proches, many=True).data)
 
     def perform_create(self, serializer):
         self.exiger("client")
-        serializer.save(client_id=self.uid, expire_at=timezone.now() + timedelta(hours=DUREE_EXPIRATION_H))
+        profile = profil_auth(self.request)
+        serializer.save(
+            client_id=self.uid,
+            expire_at=timezone.now() + timedelta(hours=DUREE_EXPIRATION_H),
+            commerce_nom=profile.get("nom_commerce") or self._nom(profile),
+            commerce_adresse=profile.get("adresse", ""),
+            commerce_tel=profile.get("telephone", ""),
+        )
 
     def perform_update(self, serializer):
         self.exiger("client")
@@ -93,23 +123,76 @@ class DemandeViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=["post"])
     def accepter(self, request, pk=None):
         self.exiger("livreur")
-        if Demande.objects.filter(livreur_id=self.uid, statut__in=ACTIFS).count() >= MAX_DEMANDES:  # RG6
-            raise Conflit("Limite de capacité atteinte")
-        # RG4: one atomic UPDATE, only one livreur can win
-        if not Demande.objects.filter(pk=pk, statut="en_attente", expire_at__gt=timezone.now()).update(
-                statut="acceptee", livreur_id=self.uid):
-            raise Conflit("Demande déjà prise")
-        publier(Demande.objects.get(pk=pk).client_id, f"Votre demande n°{pk} est acceptée")
-        return Response({"detail": "Demande acceptée"})
+        cible = Demande.objects.filter(pk=pk).values_list("distributeur_id", flat=True).first()
+        if cible is not None and cible != self.uid:
+            raise PermissionDenied("Cette demande est adressée à un autre distributeur")
+        profile = profil_auth(request)
+        with transaction.atomic():
+            DriverCapacityLock.objects.get_or_create(livreur_id=self.uid)
+            DriverCapacityLock.objects.select_for_update().get(livreur_id=self.uid)
+            if Demande.objects.filter(
+                livreur_id=self.uid,
+                statut__in=ACTIFS,
+            ).count() >= MAX_DEMANDES:
+                raise Conflit("Limite de capacité atteinte")
+            updated = Demande.objects.filter(
+                Q(distributeur_id__isnull=True) | Q(distributeur_id=self.uid),
+                pk=pk,
+                statut="en_attente",
+                expire_at__gt=timezone.now(),
+            ).update(
+                statut="acceptee",
+                livreur_id=self.uid,
+                livreur_nom=self._nom(profile),
+                livreur_tel=profile.get("telephone", ""),
+                livreur_vehicule=profile.get("vehicule", ""),
+            )
+            if not updated:
+                raise Conflit("Demande déjà prise")
+
+        # FP5: hold the ordered quantities. If the stock no longer covers them the
+        # acceptance is undone so the shop keeps an open request.
+        demande = Demande.objects.prefetch_related("lignes").get(pk=pk)
+        try:
+            reserver_stock(request, demande, self.uid)
+        except APIException:
+            Demande.objects.filter(pk=pk, livreur_id=self.uid, statut="acceptee").update(
+                statut="en_attente", livreur_id=None, livreur_nom="",
+                livreur_tel="", livreur_vehicule="",
+            )
+            raise
+        publier(demande.client_id, f"Votre demande n°{pk} est acceptée")
+        return Response({
+            "detail": "Demande acceptée",
+            "actives": Demande.objects.filter(
+                livreur_id=self.uid,
+                statut__in=ACTIFS,
+            ).count(),
+            "max_demandes": MAX_DEMANDES,
+        })
+
+    @action(detail=False, methods=["get"])
+    def capacite(self, request):
+        self.exiger("livreur")
+        active_count = Demande.objects.filter(
+            livreur_id=self.uid,
+            statut__in=ACTIFS,
+        ).count()
+        return Response({"actives": active_count, "max_demandes": MAX_DEMANDES})
 
     @action(detail=True, methods=["post"])
     def liberer(self, request, pk=None):
         """The livreur gives the request back (before the tour starts)."""
         self.exiger("livreur")
-        if not Demande.objects.filter(pk=pk, statut="acceptee", livreur_id=self.uid).update(
-                statut="en_attente", livreur_id=None):
+        demande = Demande.objects.prefetch_related("lignes").filter(
+            pk=pk, statut="acceptee", livreur_id=self.uid).first()
+        if not demande or not Demande.objects.filter(
+                pk=pk, statut="acceptee", livreur_id=self.uid).update(
+                statut="en_attente", livreur_id=None, livreur_nom="",
+                livreur_tel="", livreur_vehicule=""):
             raise Conflit("Libération impossible")
-        publier(Demande.objects.get(pk=pk).client_id, f"Votre demande n°{pk} est de nouveau en attente")
+        liberer_stock(request, demande, self.uid)  # the held quantities come back
+        publier(demande.client_id, f"Votre demande n°{pk} est de nouveau en attente")
         return Response({"detail": "Demande libérée"})
 
     @action(detail=False, methods=["post"])
@@ -141,10 +224,12 @@ class DemandeViewSet(viewsets.ModelViewSet):
         motif = str(request.data.get("motif", "")).strip()
         if not motif:
             return Response({"detail": "Un motif est obligatoire après acceptation"}, status=400)
-        livreur_id = mine.values_list("livreur_id", flat=True).first()
+        demande = mine.prefetch_related("lignes").first()
+        livreur_id = demande.livreur_id if demande else None
         if not mine.filter(statut__in=ACTIFS).update(statut="annulee", motif_annulation=motif[:300]):
             raise Conflit("Annulation impossible")
         if livreur_id:
+            liberer_stock(request, demande, livreur_id)  # the held quantities come back
             publier(livreur_id, f"La demande n°{pk} a été annulée: {motif[:100]}")
         return Response({"detail": "Demande annulée"})
 
@@ -160,10 +245,38 @@ class DemandeViewSet(viewsets.ModelViewSet):
 
     @action(detail=False)
     def stats(self, request):
-        """Counters per status (simple dashboard)."""
+        """Counters per status, optionally limited to a calendar period."""
         champ = "client_id" if self.role == "client" else "livreur_id"
-        lignes = Demande.objects.filter(**{champ: self.uid}).values("statut").annotate(n=Count("id"))
-        return Response({l["statut"]: l["n"] for l in lignes})
+        periode = request.query_params.get("period")
+        now = timezone.now()
+        debut = None
+        if periode == "week":
+            debut = now - timedelta(days=7)
+        elif periode == "month":
+            debut = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        elif periode == "year":
+            debut = now.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
+        elif periode not in (None, "", "all"):
+            return Response({"detail": "period doit être week, month, year ou all"}, status=400)
+
+        demandes = Demande.objects.filter(**{champ: self.uid})
+        if debut is not None:
+            demandes = demandes.filter(created_at__gte=debut)
+        lignes = demandes.values("statut").annotate(n=Count("id"))
+        return Response({
+            "period": periode or "all",
+            "since": debut.isoformat() if debut else None,
+            **{l["statut"]: l["n"] for l in lignes},
+        })
+
+    @action(detail=False, methods=["get"])
+    def evaluations(self, request):
+        qs = Evaluation.objects.filter(cible_id=self.uid).order_by("-created_at")
+        return Response({
+            "moyenne": qs.aggregate(moyenne=Avg("note"))["moyenne"],
+            "total": qs.count(),
+            "evaluations": EvaluationSerializer(qs, many=True).data,
+        })
 
     @action(detail=True, methods=["post"])
     def evaluer(self, request, pk=None):

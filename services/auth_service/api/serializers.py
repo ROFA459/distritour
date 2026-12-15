@@ -44,6 +44,19 @@ class ProfilSerializer(serializers.ModelSerializer):
         return verifier_position(data)
 
 
+class LivreurPublicSerializer(serializers.ModelSerializer):
+    """Public card of a distributor: what a shop may see before ordering."""
+    nom = serializers.SerializerMethodField()
+
+    class Meta:
+        model = User
+        fields = ["id", "nom", "telephone", "vehicule", "capacite", "rayon_km", "lat", "lng"]
+
+    def get_nom(self, user):
+        complet = f"{user.first_name} {user.last_name}".strip()
+        return complet or user.username
+
+
 class LoginSerializer(TokenObtainPairSerializer):
     @classmethod
     def get_token(cls, user):

@@ -13,7 +13,6 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../data/distributor_state.dart';
-import '../../../../data/merchant_state.dart';
 import '../../../../models/distributor_models.dart';
 import '../../../../models/merchant_models.dart';
 import '../widgets/distributor_components.dart';
@@ -47,6 +46,20 @@ class DistributorTourScreen extends StatelessWidget {
                   subtitle:
                       '${state.arrets.length} commerces · un trajet optimisé.',
                 ),
+                if (state.loading && state.tournee == null)
+                  const Center(child: CircularProgressIndicator())
+                else if (state.error != null && state.tournee == null)
+                  AppCard(
+                    child: Column(
+                      children: [
+                        Text(state.error!),
+                        TextButton(
+                          onPressed: state.load,
+                          child: const Text('Réessayer'),
+                        ),
+                      ],
+                    ),
+                  ),
                 SizedBox(height: 16.h),
                 DarkCard(
                   child: Column(
@@ -73,7 +86,11 @@ class DistributorTourScreen extends StatelessWidget {
                           color: AppColors.white,
                         ),
                       ),
-                      Text('${tour?.durationMinutes ?? 0} min'),
+                      Text(
+                        tour?.durationMinutes == null
+                            ? 'Durée non estimée'
+                            : '${tour!.durationMinutes} min',
+                      ),
                     ],
                   ),
                 ),
@@ -108,6 +125,29 @@ class DistributorTourScreen extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (state.demandes.any(
+                  (demande) => demande.statut == StatutDemande.acceptee,
+                ))
+                  AppButton(
+                    text: 'Démarrer la tournée',
+                    onPressed: () async {
+                      final accepted = state.demandes.firstWhere(
+                        (demande) => demande.statut == StatutDemande.acceptee,
+                      );
+                      try {
+                        await state.updateDemandeStatus(
+                          accepted.id,
+                          StatutDemande.enCours,
+                        );
+                      } catch (error) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(
+                            context,
+                          ).showSnackBar(SnackBar(content: Text('$error')));
+                        }
+                      }
+                    },
+                  ),
                 if (stops.isEmpty)
                   const AppCard(
                     child: Text(
@@ -199,11 +239,24 @@ class DistributorRouteMapScreen extends StatelessWidget {
     final state = context.watch<DistributorDataController>();
     final stops = state.arrets;
     final first = stops.firstOrNull;
+    final stopsWithCoordinates = stops
+        .where((stop) => stop.latitude != null && stop.longitude != null)
+        .toList();
     final tour = state.tournee;
     return Scaffold(
       body: Stack(
         children: [
-          const Positioned.fill(child: RouteMapMock()),
+          const Positioned.fill(
+            child: ColoredBox(
+              color: AppColors.background,
+              child: Center(
+                child: Text(
+                  'Ouvrez votre application Cartes pour la navigation.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
+          ),
           SafeArea(
             child: Padding(
               padding: EdgeInsets.all(16.r),
@@ -215,7 +268,11 @@ class DistributorRouteMapScreen extends StatelessWidget {
                       color: AppColors.orange,
                       size: 18,
                     ),
-                    label: const Text('Tournée active'),
+                    label: Text(
+                      tour?.isActive == true
+                          ? 'Tournée active'
+                          : 'Aucune tournée active',
+                    ),
                     backgroundColor: AppColors.white,
                   ),
                   const Spacer(),
@@ -242,7 +299,7 @@ class DistributorRouteMapScreen extends StatelessWidget {
               child: Padding(
                 padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
                 child: Text(
-                  '${tour?.distanceKm.toStringAsFixed(1) ?? '0,0'} km · ${tour?.durationMinutes ?? 0} min',
+                  '${tour?.distanceKm.toStringAsFixed(1) ?? '0,0'} km · ${tour?.durationMinutes == null ? 'durée non estimée' : '${tour!.durationMinutes} min'}',
                   style: AppTextStyles.caption.copyWith(color: AppColors.white),
                 ),
               ),
@@ -305,7 +362,9 @@ class DistributorRouteMapScreen extends StatelessWidget {
                   AppButton(
                     text: 'Ouvrir Google Maps ↗',
                     type: AppButtonType.secondary,
-                    onPressed: () => _openMaps(context),
+                    onPressed: stopsWithCoordinates.isEmpty
+                        ? null
+                        : () => _openMaps(context, stopsWithCoordinates),
                   ),
                 ],
               ),
@@ -316,10 +375,18 @@ class DistributorRouteMapScreen extends StatelessWidget {
     );
   }
 
-  Future<void> _openMaps(BuildContext context) async {
-    final uri = Uri.parse(
-      'https://www.google.com/maps/dir/?api=1&destination=36.3742,3.9022',
-    );
+  Future<void> _openMaps(BuildContext context, List<Arret> stops) async {
+    final destination = stops.last;
+    final uri = Uri.https('www.google.com', '/maps/dir/', {
+      'api': '1',
+      'destination': '${destination.latitude},${destination.longitude}',
+      if (stops.length > 1)
+        'waypoints': stops
+            .take(stops.length - 1)
+            .map((stop) => '${stop.latitude},${stop.longitude}')
+            .join('|'),
+      'travelmode': 'driving',
+    });
     if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -327,78 +394,6 @@ class DistributorRouteMapScreen extends StatelessWidget {
       );
     }
   }
-}
-
-class RouteMapMock extends StatelessWidget {
-  const RouteMapMock({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return CustomPaint(
-      painter: _RouteMapPainter(),
-      child: const SizedBox.expand(),
-    );
-  }
-}
-
-class _RouteMapPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawColor(const Color(0xFFF0E9DF), BlendMode.src);
-    final streetPaint = Paint()
-      ..color = const Color(0xFFD8D0C6)
-      ..strokeWidth = 9
-      ..strokeCap = StrokeCap.round;
-    for (var index = 0; index < 9; index++) {
-      final y = size.height * (index / 8);
-      canvas.drawLine(Offset(0, y), Offset(size.width, y + 34), streetPaint);
-    }
-    for (var index = 0; index < 7; index++) {
-      final x = size.width * (index / 6);
-      canvas.drawLine(Offset(x, 0), Offset(x + 24, size.height), streetPaint);
-    }
-    final route = Path()
-      ..moveTo(size.width * .2, size.height * .72)
-      ..lineTo(size.width * .35, size.height * .63)
-      ..lineTo(size.width * .47, size.height * .46)
-      ..lineTo(size.width * .67, size.height * .42)
-      ..lineTo(size.width * .8, size.height * .22);
-    canvas.drawPath(
-      route,
-      Paint()
-        ..color = AppColors.orange
-        ..strokeWidth = 5
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round,
-    );
-    _drawPoint(canvas, Offset(size.width * .2, size.height * .72), 'D');
-    _drawPoint(canvas, Offset(size.width * .47, size.height * .46), '1');
-    _drawPoint(canvas, Offset(size.width * .67, size.height * .42), '2');
-    _drawPoint(canvas, Offset(size.width * .8, size.height * .22), '3');
-  }
-
-  void _drawPoint(Canvas canvas, Offset point, String label) {
-    canvas.drawCircle(point, 15, Paint()..color = AppColors.nightBrown);
-    final textPainter = TextPainter(
-      text: TextSpan(
-        text: label,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 13,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    textPainter.paint(
-      canvas,
-      point.translate(-textPainter.width / 2, -textPainter.height / 2),
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class DistributorConfirmDeliveryScreen extends StatelessWidget {
@@ -537,10 +532,13 @@ class DistributorContactMerchantScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<DistributorDataController>();
-    final merchant = context.watch<MerchantDataController>().commercant;
     final request = state.demandes.where((item) => item.id == id).firstOrNull;
-    final phone = merchant?.telephone ?? '0555 12 34 56';
-    final active = request != null && request.statut == StatutDemande.enCours;
+    final phone = request?.commerceTelephone ?? '';
+    final active =
+        request != null &&
+        (request.statut == StatutDemande.acceptee ||
+            request.statut == StatutDemande.enCours) &&
+        phone.isNotEmpty;
     return _TourPage(
       title: 'Contacter le commerçant',
       subtitle:
@@ -554,13 +552,17 @@ class DistributorContactMerchantScreen extends StatelessWidget {
                 request?.commerce ?? 'Commerce',
                 style: AppTextStyles.titleSmall,
               ),
-              Text(merchant?.adresse ?? '12 rue des Frères Amrani, Bouira'),
+              Text(
+                request?.commerceAdresse.isNotEmpty == true
+                    ? request!.commerceAdresse
+                    : 'Adresse non renseignée.',
+              ),
               SizedBox(height: 10.h),
               Row(
                 children: [
                   const Icon(Icons.phone, color: AppColors.orange),
                   SizedBox(width: 8.w),
-                  Text(active ? phone : 'Numéro indisponible'),
+                  Expanded(child: Text(active ? phone : 'Numéro indisponible')),
                 ],
               ),
             ],
@@ -613,52 +615,66 @@ class DistributorContactMerchantScreen extends StatelessWidget {
 class DistributorTourContactsScreen extends StatelessWidget {
   const DistributorTourContactsScreen({super.key});
 
-  static const _phones = ['0555 12 34 56', '0661 45 67 89', '0770 98 76 54'];
-
   @override
   Widget build(BuildContext context) {
     final state = context.watch<DistributorDataController>();
+    final stopsWithCoordinates = state.arrets
+        .where((stop) => stop.latitude != null && stop.longitude != null)
+        .toList();
     return _TourPage(
       title: 'Ma tournée',
       subtitle:
-          '${state.arrets.length} arrêts · ${state.tournee?.distanceKm.toStringAsFixed(1) ?? '0,0'} km · ${state.tournee?.durationMinutes ?? 0} min',
+          '${state.arrets.length} arrêts · ${state.tournee?.distanceKm.toStringAsFixed(1) ?? '0,0'} km · ${state.tournee?.durationMinutes == null ? 'durée non estimée' : '${state.tournee!.durationMinutes} min'}',
       headerVariant: AppHeaderVariant.notifications,
       children: [
         ...state.arrets.asMap().entries.map(
           (entry) => Padding(
             padding: EdgeInsets.only(bottom: 8.h),
-            child: AppCard(
-              onTap: () => context.push(
-                '${AppRoutes.distributorTour}/arret/${entry.value.id}/contact',
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${entry.key + 1}. ${entry.value.commerce}',
-                          style: AppTextStyles.titleSmall,
-                        ),
-                        Text(
-                          '${_phones[entry.key % _phones.length]} · ${entry.value.productCount} produits',
-                          style: AppTextStyles.caption,
-                        ),
-                      ],
-                    ),
+            child: Builder(
+              builder: (context) {
+                final request = state.demandes
+                    .where((item) => item.id == entry.value.id)
+                    .firstOrNull;
+                final phone = request?.commerceTelephone ?? '';
+                final contactAvailable =
+                    phone.isNotEmpty &&
+                    (request?.statut == StatutDemande.acceptee ||
+                        request?.statut == StatutDemande.enCours);
+                return AppCard(
+                  onTap: () => context.push(
+                    '${AppRoutes.distributorTour}/arret/${entry.value.id}/contact',
                   ),
-                  IconButton.filled(
-                    onPressed: () =>
-                        _call(context, _phones[entry.key % _phones.length]),
-                    icon: const Icon(Icons.call),
-                    style: IconButton.styleFrom(
-                      backgroundColor: AppColors.orange,
-                      foregroundColor: AppColors.white,
-                    ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${entry.key + 1}. ${entry.value.commerce}',
+                              style: AppTextStyles.titleSmall,
+                            ),
+                            Text(
+                              '${contactAvailable ? phone : 'Numéro indisponible'} · ${entry.value.productCount} produits',
+                              style: AppTextStyles.caption,
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton.filled(
+                        onPressed: contactAvailable
+                            ? () => _call(context, phone)
+                            : null,
+                        icon: const Icon(Icons.call),
+                        style: IconButton.styleFrom(
+                          backgroundColor: AppColors.orange,
+                          foregroundColor: AppColors.white,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                );
+              },
             ),
           ),
         ),
@@ -666,21 +682,42 @@ class DistributorTourContactsScreen extends StatelessWidget {
         AppButton(
           text: 'Ouvrir la navigation',
           type: AppButtonType.secondary,
-          onPressed: () async {
-            final uri = Uri.parse(
-              'https://www.google.com/maps/dir/?api=1&destination=36.3742,3.9022',
-            );
-            if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-              throw StateError('Impossible d’ouvrir Google Maps.');
-            }
-          },
+          onPressed: stopsWithCoordinates.isEmpty
+              ? null
+              : () async {
+                  final destination = stopsWithCoordinates.last;
+                  final uri = Uri.https('www.google.com', '/maps/dir/', {
+                    'api': '1',
+                    'destination':
+                        '${destination.latitude},${destination.longitude}',
+                    if (stopsWithCoordinates.length > 1)
+                      'waypoints': stopsWithCoordinates
+                          .take(stopsWithCoordinates.length - 1)
+                          .map((stop) => '${stop.latitude},${stop.longitude}')
+                          .join('|'),
+                    'travelmode': 'driving',
+                  });
+                  if (!await launchUrl(
+                        uri,
+                        mode: LaunchMode.externalApplication,
+                      ) &&
+                      context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Impossible d’ouvrir l’application Cartes.',
+                        ),
+                      ),
+                    );
+                  }
+                },
         ),
       ],
     );
   }
 
   Future<void> _call(BuildContext context, String phone) async {
-    final uri = Uri(scheme: 'tel', path: phone.replaceAll(' ', ''));
+    final uri = Uri(scheme: 'tel', path: phone.replaceAll(RegExp(r'\s+'), ''));
     if (!await launchUrl(uri) && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Impossible de lancer l’appel.')),

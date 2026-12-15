@@ -13,13 +13,15 @@ class ApiClient {
   static String get currentBaseUrl => baseUrl;
   static const _storage = FlutterSecureStorage();
 
-  static Future<String?> get accessToken async => Api.token ?? await _storage.read(key: 'access_token');
+  static Future<String?> get accessToken async =>
+      Api.token ?? await _storage.read(key: 'access_token');
 
   static Future<void> saveTokens({
     required String access,
     required String refresh,
   }) async {
     Api.token = access;
+    Api.refreshToken = refresh;
     await _storage.write(key: 'access_token', value: access);
     await _storage.write(key: 'refresh_token', value: refresh);
   }
@@ -50,6 +52,7 @@ class ApiClient {
       throw ApiException(0, error.message);
     }
     if (user.role != expectedRole) {
+      await logout();
       throw ApiException(
         403,
         'Ce compte n’a pas le rôle requis pour cette application.',
@@ -59,7 +62,10 @@ class ApiClient {
     final access = data['access'];
     final refresh = data['refresh'];
     if (access is String && access.isNotEmpty) {
-      await saveTokens(access: access, refresh: refresh is String ? refresh : access);
+      await saveTokens(
+        access: access,
+        refresh: refresh is String ? refresh : access,
+      );
     }
     return data;
   }
@@ -84,7 +90,11 @@ class ApiClient {
     };
 
     await Api.inscription(payload);
-    return await login(email.trim().toLowerCase(), password, expectedRole: role);
+    return await login(
+      email.trim().toLowerCase(),
+      password,
+      expectedRole: role,
+    );
   }
 
   static Future<Map<String, dynamic>> getMe() async {

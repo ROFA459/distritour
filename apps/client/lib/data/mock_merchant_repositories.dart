@@ -302,3 +302,62 @@ class MockNotificationRepository implements NotificationRepository {
     ),
   ];
 }
+
+class MockCatalogueRepository implements CatalogueRepository {
+  /// Mirrors what two distributors publish, with one line out of stock.
+  static const catalogue = <ProduitCatalogue>[
+    ProduitCatalogue(
+      id: '101',
+      nom: 'Lait UHT',
+      description: 'Carton de 12 × 1 L',
+      unite: 'carton',
+      disponible: 48,
+      distributeurId: 7,
+      distributeurNom: 'Distri Nord',
+      distributeurTelephone: '0661 23 45 67',
+      distributeurVehicule: 'Camionnette',
+      distanceKm: 2.4,
+    ),
+    ProduitCatalogue(
+      id: '102',
+      nom: 'Huile de table',
+      description: 'Carton de 6 × 1 L',
+      unite: 'carton',
+      disponible: 8,
+      distributeurId: 7,
+      distributeurNom: 'Distri Nord',
+      distributeurTelephone: '0661 23 45 67',
+      distributeurVehicule: 'Camionnette',
+      distanceKm: 2.4,
+    ),
+    ProduitCatalogue(
+      id: '103',
+      nom: 'Eau minérale',
+      description: 'Pack de 6 × 1,5 L',
+      unite: 'pack',
+      disponible: 0,
+      distributeurId: 9,
+      distributeurNom: 'Proxi Distribution',
+      distanceKm: 5.1,
+    ),
+    ProduitCatalogue(
+      id: '104',
+      nom: 'Sucre blanc',
+      description: 'Sac de 5 kg',
+      unite: 'sac',
+      disponible: 30,
+      distributeurId: 9,
+      distributeurNom: 'Proxi Distribution',
+      distanceKm: 5.1,
+    ),
+  ];
+
+  @override
+  Future<List<ProduitCatalogue>> getCatalogue({String recherche = ''}) async {
+    if (recherche.isEmpty) return catalogue;
+    final terme = recherche.toLowerCase();
+    return catalogue
+        .where((produit) => produit.nom.toLowerCase().contains(terme))
+        .toList();
+  }
+}

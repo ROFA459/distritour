@@ -63,6 +63,38 @@ docker compose -f docker-compose.server3.yml --env-file .env up -d --build clien
 
 **7. ربط تطبيق Flutter:** غيّر الـ base URL بـ `api.dart` لـ `http://<IP سيرفر 1>:8088`.
 
+## تحديث الكتالوغ والحجز (الميزة الجديدة)
+
+الميزة الجديدة (الموزّع ينشر منتج ← التاجر يشوفه ويطلب كمية ← القبول يحجز الكمية من الستوك) بدها:
+
+**1. إعادة بناء الخدمات الثلاثة** (الـ Dockerfile بينفّذ `migrate` لحاله عند الإقلاع):
+```
+# سيرفر 2 (auth): endpoint جديد /api/auth/livreurs/
+docker compose -f docker-compose.server2.yml --env-file .env up -d --build
+# سيرفر 3 (client): migration 0003 (distributeur_id, produit_id)
+docker compose -f docker-compose.server3.yml --env-file .env up -d --build
+# سيرفر 4 (livreur): migration 0002 (unite) + /api/catalogue/ + الحجز
+docker compose -f docker-compose.server4.yml --env-file .env up -d --build
+```
+
+**2. مسار Traefik الجديد:** `register.py` صار يسجّل `PathPrefix(/api/catalogue)` مع
+خدمة `livreur`. يعني لازم سيرفر 4 يعيد التسجيل بـ Consul (الإقلاع بيعملها لحاله)،
+وبعدها `GET http://<IP سيرفر 1>:8088/api/catalogue/` بيرد 401 مش 404.
+
+**3. `SERVICE_TOKEN`:** `client_service` بيحكي مع `/api/stock/reserver/` و
+`/api/stock/liberer/` بهاد المفتاح المشترك (لأن التاجر لما يلغي طلبه لازم ترجع
+الكمية لستوك الموزّع). القيمة الافتراضية نفسها بالخدمتين فبتشتغل بدون إعداد، بس
+الأفضل تحطها بـ `.env` على سيرفر 3 و 4 **بنفس القيمة**:
+```
+SERVICE_TOKEN=<مفتاح قوي نفسه على السيرفرين>
+```
+
+**4. تحقّق سريع بعد الإقلاع:**
+```
+./verify.sh <IP سيرفر 1>
+python test_api.py gateway        # من جهازك، بعد ما تبدّل عناوين A/C/L لـ <IP سيرفر 1>:8088
+```
+
 ## قبل العرض النهائي
 - بدّل `--api.insecure=true` (لوحة Traefik) وسكّر 8080 و 15672.
 - غيّر باسوورد RabbitMQ (guest) ومفتاح JWT المشترك.

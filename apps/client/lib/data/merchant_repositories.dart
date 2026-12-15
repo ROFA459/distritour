@@ -1,4 +1,3 @@
-import 'package:distritour_shared/core/services/api.dart';
 import '../models/merchant_models.dart';
 
 abstract class DemandeRepository {
@@ -10,6 +9,11 @@ abstract class DemandeRepository {
 
 abstract class StockRepository {
   Future<List<Produit>> getStock();
+}
+
+abstract class CatalogueRepository {
+  /// Products published by the distributors, newest availability first.
+  Future<List<ProduitCatalogue>> getCatalogue({String recherche});
 }
 
 abstract class ProfilRepository {

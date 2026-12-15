@@ -13,11 +13,13 @@ class MerchantDataController extends ChangeNotifier {
     required this.profil,
     required this.distributeurs,
     required this.notifications,
+    required this.catalogue,
   }) {
     if (demandes is ChangeNotifier) {
       _sharedDemandeNotifier = demandes as ChangeNotifier;
       _sharedDemandeNotifier!.addListener(_refreshSharedDemandes);
     }
+    Api.sessionChanges.addListener(_clearOnLogout);
   }
 
   final DemandeRepository demandes;
@@ -25,25 +27,52 @@ class MerchantDataController extends ChangeNotifier {
   final ProfilRepository profil;
   final DistributeurRepository distributeurs;
   final NotificationRepository notifications;
+  final CatalogueRepository catalogue;
 
   List<Demande> demandesItems = [];
   List<Produit> stockItems = [];
   List<Distributeur> distributeursItems = [];
   List<NotificationMerchant> notificationsItems = [];
+  List<ProduitCatalogue> catalogueItems = [];
   Commercant? commercant;
+  Demande? derniereDemande;
   bool loading = false;
+  bool catalogueLoading = false;
+  String? catalogueError;
   String? error;
   ChangeNotifier? _sharedDemandeNotifier;
   bool _disposed = false;
+
+  void _clearOnLogout() {
+    if (Api.connecte || _disposed) return;
+    demandesItems = [];
+    stockItems = [];
+    distributeursItems = [];
+    notificationsItems = [];
+    catalogueItems = [];
+    commercant = null;
+    derniereDemande = null;
+    error = null;
+    catalogueError = null;
+    loading = false;
+    catalogueLoading = false;
+    notifyListeners();
+  }
 
   void _refreshSharedDemandes() {
     unawaited(_loadSharedDemandes());
   }
 
   Future<void> _loadSharedDemandes() async {
-    final items = await demandes.getDemandes();
-    if (_disposed) return;
-    demandesItems = items;
+    try {
+      final items = await demandes.getDemandes();
+      if (_disposed) return;
+      demandesItems = items;
+      error = null;
+    } catch (loadError) {
+      if (_disposed) return;
+      error = 'Impossible de rafraîchir vos demandes.';
+    }
     notifyListeners();
   }
 
@@ -52,11 +81,18 @@ class MerchantDataController extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
-      demandesItems = await demandes.getDemandes();
-      stockItems = await stock.getStock();
-      distributeursItems = await distributeurs.getFavoris();
-      notificationsItems = await notifications.getNotifications();
-      commercant = await profil.getProfil();
+      final results = await Future.wait<Object>([
+        demandes.getDemandes(),
+        stock.getStock(),
+        distributeurs.getFavoris(),
+        notifications.getNotifications(),
+        profil.getProfil(),
+      ]);
+      demandesItems = results[0] as List<Demande>;
+      stockItems = results[1] as List<Produit>;
+      distributeursItems = results[2] as List<Distributeur>;
+      notificationsItems = results[3] as List<NotificationMerchant>;
+      commercant = results[4] as Commercant;
     } catch (_) {
       error = 'Impossible de charger les données.';
     } finally {
@@ -65,12 +101,43 @@ class MerchantDataController extends ChangeNotifier {
     }
   }
 
+  /// Products published by the distributors. Kept apart from [load] so the
+  /// catalogue screen can search without reloading everything.
+  Future<void> chargerCatalogue({String recherche = ''}) async {
+    catalogueLoading = true;
+    catalogueError = null;
+    notifyListeners();
+    try {
+      final items = await catalogue.getCatalogue(recherche: recherche);
+      if (_disposed) return;
+      catalogueItems = items;
+    } catch (loadError) {
+      if (_disposed) return;
+      catalogueError = '$loadError';
+    } finally {
+      if (!_disposed) {
+        catalogueLoading = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  /// Availability seen by the catalogue screen, after acceptance moves stock.
+  ProduitCatalogue? produitCatalogue(String id) {
+    for (final produit in catalogueItems) {
+      if (produit.id == id) return produit;
+    }
+    return null;
+  }
+
   Future<Demande> creerDemande(Demande demande) async {
     final created = await demandes.creer(
       demande.copyWith(commerce: commercant?.nom ?? demande.commerce),
     );
+    derniereDemande = created;
     demandesItems = await demandes.getDemandes();
     notifyListeners();
+    unawaited(chargerCatalogue());
     return created;
   }
 
@@ -86,9 +153,37 @@ class MerchantDataController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> modifierProfil(Commercant updated) async {
+    commercant = await profil.modifierProfil(updated);
+    notifyListeners();
+  }
+
+  Future<void> marquerNotificationLue(String id) async {
+    final notificationId = int.tryParse(id);
+    if (notificationId == null) {
+      throw FormatException('Identifiant de notification invalide: $id');
+    }
+    await Api.lireNotification(notificationId);
+    notificationsItems = notificationsItems
+        .map(
+          (notification) => notification.id == id
+              ? NotificationMerchant(
+                  id: notification.id,
+                  titre: notification.titre,
+                  message: notification.message,
+                  date: notification.date,
+                  lue: true,
+                )
+              : notification,
+        )
+        .toList();
+    notifyListeners();
+  }
+
   @override
   void dispose() {
     _disposed = true;
+    Api.sessionChanges.removeListener(_clearOnLogout);
     _sharedDemandeNotifier?.removeListener(_refreshSharedDemandes);
     super.dispose();
   }

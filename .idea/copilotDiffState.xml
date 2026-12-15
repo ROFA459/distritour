@@ -3,15 +3,6 @@
   <component name="CopilotDiffPersistence">
     <option name="pendingDiffs">
       <map>
-        <entry key="$PROJECT_DIR$/apps/client/lib/data/merchant_repositories.dart">
-          <value>
-            <PendingDiffInfo>
-              <option name="filePath" value="$PROJECT_DIR$/apps/client/lib/data/merchant_repositories.dart" />
-              <option name="newFile" value="true" />
-              <option name="updatedContent" value="import '../models/merchant_models.dart';&#10;&#10;abstract class DemandeRepository {&#10;  Future&lt;List&lt;Demande&gt;&gt; getDemandes();&#10;  Future&lt;Demande&gt; creer(Demande demande);&#10;  Future&lt;Demande&gt; modifier(Demande demande);&#10;  Future&lt;void&gt; annuler(String id, String motif);&#10;}&#10;&#10;abstract class StockRepository {&#10;  Future&lt;List&lt;Produit&gt;&gt; getStock();&#10;}&#10;&#10;abstract class ProfilRepository {&#10;  Future&lt;Commercant&gt; getProfil();&#10;  Future&lt;Commercant&gt; modifierProfil(Commercant commercant);&#10;}&#10;&#10;abstract class DistributeurRepository {&#10;  Future&lt;List&lt;Distributeur&gt;&gt; getFavoris();&#10;}&#10;&#10;abstract class NotificationRepository {&#10;  Future&lt;List&lt;NotificationMerchant&gt;&gt; getNotifications();&#10;}&#10;" />
-            </PendingDiffInfo>
-          </value>
-        </entry>
         <entry key="$PROJECT_DIR$/apps/client/lib/data/merchant_state.dart">
           <value>
             <PendingDiffInfo>
@@ -45,15 +36,6 @@
               <option name="filePath" value="$PROJECT_DIR$/apps/client/lib/features/merchant/presentation/screens/merchant_placeholder_screen.dart" />
               <option name="newFile" value="true" />
               <option name="updatedContent" value="import 'package:distritour_shared/core/theme/app_colors.dart';&#10;import 'package:distritour_shared/core/theme/app_text_styles.dart';&#10;import 'package:distritour_shared/core/widgets/app_card.dart';&#10;import 'package:distritour_shared/core/widgets/page_title.dart';&#10;import 'package:flutter/material.dart';&#10;&#10;class MerchantPlaceholderScreen extends StatelessWidget {&#10;  const MerchantPlaceholderScreen({super.key, required this.title, this.subtitle});&#10;&#10;  final String title;&#10;  final String? subtitle;&#10;&#10;  @override&#10;  Widget build(BuildContext context) {&#10;    return SafeArea(&#10;      top: false,&#10;      child: SingleChildScrollView(&#10;        padding: const EdgeInsets.all(20),&#10;        child: Column(&#10;          crossAxisAlignment: CrossAxisAlignment.start,&#10;          children: [&#10;            PageTitle(title: title, subtitle: subtitle),&#10;            const SizedBox(height: 20),&#10;            AppCard(&#10;              child: Padding(&#10;                padding: const EdgeInsets.all(16),&#10;                child: Row(&#10;                  children: [&#10;                    Container(&#10;                      width: 44,&#10;                      height: 44,&#10;                      decoration: const BoxDecoration(color: AppColors.softPeach, shape: BoxShape.circle),&#10;                      child: const Icon(Icons.construction_outlined, color: AppColors.orange),&#10;                    ),&#10;                    const SizedBox(width: 12),&#10;                    Expanded(&#10;                      child: Text('Écran prêt pour l’implémentation de la prochaine phase.', style: AppTextStyles.bodyMedium),&#10;                    ),&#10;                  ],&#10;                ),&#10;              ),&#10;            ),&#10;          ],&#10;        ),&#10;      ),&#10;    );&#10;  }&#10;}&#10;" />
-            </PendingDiffInfo>
-          </value>
-        </entry>
-        <entry key="$PROJECT_DIR$/apps/client/lib/main.dart">
-          <value>
-            <PendingDiffInfo>
-              <option name="filePath" value="$PROJECT_DIR$/apps/client/lib/main.dart" />
-              <option name="originalContent" value="import 'package:distritour_shared/core/config/app_config.dart';&#10;import 'package:distritour_shared/distri_tour_app.dart';&#10;import 'package:flutter/material.dart';&#10;&#10;import 'routing/app_router.dart';&#10;&#10;void main() {&#10;  WidgetsFlutterBinding.ensureInitialized();&#10;  runApp(const DistriTourClientApp());&#10;}&#10;&#10;class DistriTourClientApp extends StatelessWidget {&#10;  const DistriTourClientApp({super.key});&#10;&#10;  @override&#10;  Widget build(BuildContext context) {&#10;    return DistriTourApp(&#10;      title: 'DistriTour Commerçant',&#10;      appType: AppType.merchant,&#10;      routerConfig: appRouter,&#10;    );&#10;  }&#10;}&#10;" />
-              <option name="updatedContent" value="import 'package:distritour_shared/core/config/app_config.dart';&#13;&#10;import 'package:distritour_shared/distri_tour_app.dart';&#13;&#10;import 'package:flutter/material.dart';&#13;&#10;import 'package:provider/provider.dart';&#13;&#10;&#13;&#10;import 'data/merchant_state.dart';&#13;&#10;import 'data/mock_merchant_repositories.dart';&#13;&#10;import 'routing/app_router.dart';&#13;&#10;&#13;&#10;void main() {&#13;&#10;  WidgetsFlutterBinding.ensureInitialized();&#13;&#10;&#13;&#10;  final demandes = MockDemandeRepository();&#13;&#10;  final stock = MockStockRepository();&#13;&#10;  final profil = MockProfilRepository();&#13;&#10;  final distributeurs = MockDistributeurRepository();&#13;&#10;  final notifications = MockNotificationRepository();&#13;&#10;&#13;&#10;  runApp(&#13;&#10;    ChangeNotifierProvider(&#13;&#10;      create: (_) =&gt; MerchantDataController(&#13;&#10;        demandes: demandes,&#13;&#10;        stock: stock,&#13;&#10;        profil: profil,&#13;&#10;        distributeurs: distributeurs,&#13;&#10;        notifications: notifications,&#13;&#10;      )..load(),&#13;&#10;      child: const DistriTourClientApp(),&#13;&#10;    ),&#13;&#10;  );&#13;&#10;}&#13;&#10;&#13;&#10;class DistriTourClientApp extends StatelessWidget {&#13;&#10;  const DistriTourClientApp({super.key});&#13;&#10;&#13;&#10;  @override&#13;&#10;  Widget build(BuildContext context) {&#13;&#10;    return DistriTourApp(&#13;&#10;      title: 'DistriTour Commerçant',&#13;&#10;      appType: AppType.merchant,&#13;&#10;      routerConfig: appRouter,&#13;&#10;    );&#13;&#10;  }&#13;&#10;}" />
             </PendingDiffInfo>
           </value>
         </entry>

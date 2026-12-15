@@ -1,7 +1,9 @@
 x-env: &env
   DB_HOST: postgres
   CONSUL_URL: http://consul:8500
+  AUTH_URL: http://auth:8000
   RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+  SERVICE_TOKEN: ${SERVICE_TOKEN:-distritour-service-dev-seulement-2026}
 
 services:
   postgres:

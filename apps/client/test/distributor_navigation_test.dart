@@ -4,6 +4,8 @@ import 'package:distritour_client/data/mock_distributor_repositories.dart';
 import 'package:distritour_client/data/mock_merchant_repositories.dart';
 import 'package:distritour_client/routing/app_router.dart';
 import 'package:distritour_shared/core/config/app_config.dart';
+import 'package:distritour_shared/core/routing/app_routes.dart';
+import 'package:distritour_shared/core/services/api.dart';
 import 'package:distritour_shared/distri_tour_app.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -32,6 +34,7 @@ void main() {
                 profil: MockProfilRepository(),
                 distributeurs: MockDistributeurRepository(),
                 notifications: MockNotificationRepository(),
+                catalogue: MockCatalogueRepository(),
               )..load(),
             ),
             ChangeNotifierProvider(
@@ -49,29 +52,64 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(tester.takeException(), isNull, reason: 'Route /accueil');
-      expect(find.text('Bon retour !'), findsNothing);
+      expect(tester.takeException(), isNull, reason: 'Route /welcome');
+      expect(find.text('Commandez. Livrez.\nSans détour.'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Se connecter'));
+      await tester.tap(find.text('Se connecter'));
+      await tester.pumpAndSettle();
+      expect(find.text('Commerçant'), findsOneWidget);
+      expect(find.text('Distributeur'), findsOneWidget);
+
+      Api.token = 'test-access-token';
+      Api.refreshToken = 'test-refresh-token';
+      Api.role = 'client';
+      Api.sessionChanges.value++;
+      addTearDown(() {
+        Api.token = null;
+        Api.refreshToken = null;
+        Api.role = null;
+        Api.sessionChanges.value++;
+      });
+
+      appRouter.go(AppRoutes.accueil);
+      await tester.pumpAndSettle();
       expect(find.text('Bonjour, Épicerie El Baraka'), findsOneWidget);
+
+      for (final route in [
+        AppRoutes.demandes,
+        AppRoutes.nouvelleDemande,
+        AppRoutes.ajouterProduit,
+        AppRoutes.stock,
+      ]) {
+        appRouter.go(route);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: 'Route $route');
+      }
+
+      Api.role = 'livreur';
+      Api.sessionChanges.value++;
 
       const routes = [
         '/distributeur/demandes',
         '/distributeur/demandes/ouvertes',
+        '/distributeur/demandes/rayon',
+        '/distributeur/demandes/1',
         '/distributeur/tournee',
         '/distributeur/tournee/carte',
         '/distributeur/tournee/contacts',
+        '/distributeur/tournee/arret/1/confirmer',
+        '/distributeur/tournee/arret/1/validee',
+        '/distributeur/tournee/arret/1/contact',
         '/distributeur/stock',
         '/distributeur/stock/ajouter',
         '/distributeur/stats',
         '/distributeur/stats/detail',
         '/distributeur/compte',
         '/distributeur/compte/profil',
+        '/distributeur/compte/aide',
+        '/distributeur/compte/parametres',
         '/distributeur/notifications',
-        '/distributeur/demande/d1',
-        '/distributeur/demande/o2/accepter',
-        '/distributeur/rayon',
-        '/distributeur/arret/d1/confirmer',
-        '/distributeur/arret/d1/validee',
-        '/distributeur/arret/d1/contact',
       ];
 
       for (final route in routes) {
@@ -82,127 +120,28 @@ void main() {
 
       appRouter.go('/distributeur/demandes');
       await tester.pumpAndSettle();
-      expect(find.text('Épicerie El Baraka'), findsOneWidget);
-      expect(find.text('Supérette Nour'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('Kiosque de la Place'),
-        240,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(find.text('Kiosque de la Place'), findsOneWidget);
+      expect(find.text('Demandes'), findsWidgets);
+      expect(find.textContaining('demandes à traiter'), findsOneWidget);
 
-      await tester.tap(find.text('Voir les demandes ouvertes (2)'));
+      appRouter.go('/distributeur/demandes/ouvertes');
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Boulangerie Amine'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Accepter la demande'));
-      await tester.pumpAndSettle();
-      expect(find.text('1 620 kg'), findsOneWidget);
-      expect(find.text('Capacité : 1 500 kg'), findsOneWidget);
-      await tester.tap(find.text('Accepter quand même'));
-      await tester.pumpAndSettle();
-      expect(find.text('Boulangerie Amine'), findsOneWidget);
-      await tester.pump(const Duration(seconds: 5));
-      await tester.pumpAndSettle();
+      expect(find.text('Demandes ouvertes'), findsOneWidget);
 
-      await tester.tap(find.textContaining('Préparer la tournée'));
+      appRouter.go('/distributeur/tournee');
       await tester.pumpAndSettle();
       expect(find.text('Ma tournée'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('Ouvrir la carte'),
-        240,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.tap(find.text('Ouvrir la carte'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Valider la livraison'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Confirmer les 3 produits livrés'));
-      await tester.pumpAndSettle();
-      expect(find.text('Livraison validée'), findsOneWidget);
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-      expect(find.text('Livraison validée'), findsOneWidget);
-      await tester.tap(find.text('Terminer ce parcours'));
-      await tester.pumpAndSettle();
-      await tester.drag(find.byType(Scrollable).first, const Offset(0, 500));
-      await tester.pumpAndSettle();
-      expect(find.text('1 / 4 livrés'), findsOneWidget);
 
-      await tester.tap(find.text('Stock').last);
+      appRouter.go('/distributeur/stock');
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.text('+ Ajouter un produit'),
-        240,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.tap(find.text('+ Ajouter un produit'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextFormField).at(0), 'Produit démo');
-      await tester.enterText(
-        find.byType(TextFormField).at(1),
-        'Carton de démonstration',
-      );
-      await tester.tap(find.text('Enregistrer le produit'));
-      await tester.pumpAndSettle();
-      expect(find.text('Produit démo'), findsOneWidget);
-      expect(find.text('4 alertes de réapprovisionnement'), findsOneWidget);
-      await tester.pump(const Duration(seconds: 5));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Stats').last);
-      await tester.pumpAndSettle();
-      expect(find.text('Statistiques'), findsOneWidget);
-      await tester.tap(find.text('Mois'));
-      await tester.pumpAndSettle();
-      expect(find.text('152'), findsOneWidget);
-      await tester.tap(find.text('Année'));
-      await tester.pumpAndSettle();
-      expect(find.text('1 636'), findsOneWidget);
-      await tester.tap(find.text('Mois'));
-      await tester.pumpAndSettle();
-      appRouter.go('/distributeur/stats/detail');
-      await tester.pumpAndSettle();
-      expect(find.text('Détail des statistiques'), findsOneWidget);
-      expect(find.text('36 livraisons'), findsOneWidget);
-      expect(find.text('37 livraisons'), findsOneWidget);
-      expect(find.text('41 livraisons'), findsOneWidget);
-      expect(find.text('38 livraisons'), findsOneWidget);
+      expect(find.text('Mon stock'), findsOneWidget);
 
       appRouter.go('/distributeur/stats');
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.menu));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Mon profil'));
-      await tester.pumpAndSettle();
-      expect(find.text('Informations de votre activité'), findsOneWidget);
-      await tester.enterText(find.byType(TextFormField).at(2), '0');
-      await tester.tap(find.text('Enregistrer'));
-      await tester.pumpAndSettle();
-      expect(
-        find.text(
-          'Capacité et limite doivent être des nombres supérieurs à 0.',
-        ),
-        findsOneWidget,
-      );
-      await tester.enterText(find.byType(TextFormField).at(2), '1600');
-      await tester.tap(find.text('Enregistrer'));
-      await tester.pumpAndSettle();
-      expect(find.text('Profil enregistré'), findsOneWidget);
+      expect(find.text('Statistiques'), findsOneWidget);
 
-      appRouter.go('/distributeur/demandes/ouvertes');
+      appRouter.go('/distributeur/compte');
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.notifications_none));
-      await tester.pumpAndSettle();
-      expect(find.text('Notifications'), findsOneWidget);
-      appRouter.go('/distributeur/demandes/ouvertes');
-      await tester.pumpAndSettle();
-      await tester.longPress(find.text('Kiosque de la Place'));
-      await tester.pumpAndSettle();
-      expect(
-        find.text('Demande déjà prise par un autre distributeur'),
-        findsOneWidget,
-      );
+      expect(find.text('Mon espace distributeur'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

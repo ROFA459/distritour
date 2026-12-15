@@ -12,7 +12,7 @@ PORT = int(os.getenv("SERVICE_PORT", "8000"))
 REGLES = {
     "auth": "PathPrefix(`/api/auth`)",
     "client": "PathPrefix(`/api/demandes`) || PathPrefix(`/api/notifications`)",
-    "livreur": "PathPrefix(`/api/tournee`) || PathPrefix(`/api/stock`)",
+    "livreur": "PathPrefix(`/api/tournee`) || PathPrefix(`/api/stock`) || PathPrefix(`/api/catalogue`)",
 }
 
 fiche = {

@@ -5,7 +5,6 @@ import 'package:distritour_shared/core/widgets/app_button.dart';
 import 'package:distritour_shared/core/widgets/app_card.dart';
 import 'package:distritour_shared/core/widgets/app_header.dart';
 import 'package:distritour_shared/core/widgets/page_title.dart';
-import 'package:distritour_shared/core/widgets/status_badge.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:go_router/go_router.dart';
@@ -14,6 +13,15 @@ import 'package:provider/provider.dart';
 import '../../../../data/distributor_state.dart';
 import '../../../../models/merchant_models.dart';
 import '../widgets/distributor_components.dart';
+
+String _statusLabel(StatutDemande status) => switch (status) {
+  StatutDemande.enAttente => 'En attente',
+  StatutDemande.acceptee => 'Acceptée',
+  StatutDemande.enCours => 'En cours',
+  StatutDemande.livree => 'Livrée',
+  StatutDemande.annulee => 'Annulée',
+  StatutDemande.expiree => 'Expirée',
+};
 
 class DistributorRequestsScreen extends StatefulWidget {
   const DistributorRequestsScreen({super.key});
@@ -36,7 +44,13 @@ class _DistributorRequestsScreenState extends State<DistributorRequestsScreen> {
             .toList();
         final items = switch (_filter) {
           'En cours' =>
-            all.where((item) => item.statut == StatutDemande.enCours).toList(),
+            all
+                .where(
+                  (item) =>
+                      item.statut == StatutDemande.acceptee ||
+                      item.statut == StatutDemande.enCours,
+                )
+                .toList(),
           'Terminées' =>
             all.where((item) => item.statut == StatutDemande.livree).toList(),
           _ => pending,
@@ -87,14 +101,28 @@ class _DistributorRequestsScreenState extends State<DistributorRequestsScreen> {
                   values: const ['À traiter', 'En cours', 'Terminées'],
                   labels: [
                     'À traiter · ${pending.length}',
-                    'En cours',
-                    'Terminées',
+                    'En cours · ${all.where((item) => item.statut == StatutDemande.acceptee || item.statut == StatutDemande.enCours).length}',
+                    'Terminées · ${all.where((item) => item.statut == StatutDemande.livree).length}',
                   ],
                   selected: _filter,
                   onSelected: (value) => setState(() => _filter = value),
                 ),
                 SizedBox(height: 14.h),
-                if (items.isEmpty)
+                if (state.loading && all.isEmpty)
+                  const Center(child: CircularProgressIndicator())
+                else if (state.error != null && all.isEmpty)
+                  AppCard(
+                    child: Column(
+                      children: [
+                        Text(state.error!),
+                        TextButton(
+                          onPressed: state.load,
+                          child: const Text('Réessayer'),
+                        ),
+                      ],
+                    ),
+                  )
+                else if (items.isEmpty)
                   const AppCard(
                     child: Text('Aucune demande dans cette catégorie.'),
                   )
@@ -134,9 +162,11 @@ class _RequestCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final label = switch (demande.statut) {
       StatutDemande.enAttente => demande.isUrgent ? 'Urgent' : 'À traiter',
+      StatutDemande.acceptee => 'Acceptée',
       StatutDemande.enCours => 'En cours',
       StatutDemande.livree => 'Terminée',
       StatutDemande.annulee => 'Annulée',
+      StatutDemande.expiree => 'Expirée',
     };
 
     return AppCard(
@@ -160,6 +190,14 @@ class _RequestCard extends StatelessWidget {
             style: AppTextStyles.caption,
           ),
           SizedBox(height: 8.h),
+          if (demande.distributeurId != null)
+            Text(
+              'Commande sur votre catalogue',
+              style: AppTextStyles.caption.copyWith(
+                color: AppColors.deliveryGreen,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
           Text(
             demande.isUrgent
                 ? 'Prochain arrêt à proximité'
@@ -204,16 +242,28 @@ class DistributorRequestDetailScreen extends StatelessWidget {
         }
         final demande = matches.first;
         final isOpen = demande.statut == StatutDemande.enAttente;
+        final isAccepted = demande.statut == StatutDemande.acceptee;
         return _DistributorPage(
           title: 'Demande client',
           subtitle: '${demande.commerce} · ${demande.date}',
           headerVariant: AppHeaderVariant.back,
           children: [
             InfoBanner(
-              title: isOpen ? 'À traiter aujourd’hui' : 'Demande acceptée',
+              title: isOpen ? 'À traiter' : _statusLabel(demande.statut),
               message:
-                  '${demande.lignes.length} produits · Prochain arrêt à proximité',
+                  '${demande.lignes.length} produits · ${demande.distanceKm.toStringAsFixed(1)} km',
             ),
+            if (demande.distributeurId != null) ...[
+              SizedBox(height: 10.h),
+              InfoBanner(
+                title: 'Commande sur votre catalogue',
+                message: isOpen
+                    ? 'En acceptant, ces quantités seront réservées sur votre stock.'
+                    : 'Ces quantités sont réservées sur votre stock.',
+                color: AppColors.mint,
+                icon: Icons.inventory_2_outlined,
+              ),
+            ],
             SizedBox(height: 14.h),
             AppCard(
               child: Column(
@@ -225,13 +275,16 @@ class DistributorRequestDetailScreen extends StatelessWidget {
                           children: [
                             Expanded(
                               child: Text(
-                                '${line.produit.nom} · ${line.produit.description}',
+                                line.produit.description.isEmpty
+                                    ? line.produit.nom
+                                    : '${line.produit.nom} · ${line.produit.description}',
                                 style: AppTextStyles.bodySmall,
                               ),
                             ),
+                            SizedBox(width: 8.w),
                             Text(
-                              '${line.quantite} unités demandées',
-                              style: AppTextStyles.caption,
+                              '× ${line.quantite}',
+                              style: AppTextStyles.titleSmall,
                             ),
                           ],
                         ),
@@ -244,7 +297,9 @@ class DistributorRequestDetailScreen extends StatelessWidget {
             Text(demande.commerce, style: AppTextStyles.titleSmall),
             SizedBox(height: 4.h),
             Text(
-              'Livraison à l’adresse habituelle du magasin. Vérifiez les quantités avant de partir.',
+              demande.commerceAdresse.isEmpty
+                  ? 'Adresse du commerce non renseignée.'
+                  : 'Livraison à ${demande.commerceAdresse}. Vérifiez les quantités avant de partir.',
               style: AppTextStyles.bodySmall,
             ),
             SizedBox(height: 18.h),
@@ -253,7 +308,7 @@ class DistributorRequestDetailScreen extends StatelessWidget {
                 text: 'Accepter la demande',
                 onPressed: () => _accept(context, state, demande),
               )
-            else if (demande.statut == StatutDemande.enCours)
+            else if (isAccepted)
               TextButton(
                 onPressed: () => _confirmRelease(context, state, demande),
                 child: const Text('Libérer cette demande'),
@@ -281,20 +336,6 @@ class DistributorRequestDetailScreen extends StatelessWidget {
     Demande demande,
   ) async {
     final profile = state.profil;
-    final currentLoad = state.arrets.fold<int>(
-      0,
-      (total, stop) =>
-          total +
-          (state.demandes
-                  .where((item) => item.id == stop.id)
-                  .firstOrNull
-                  ?.poidsKg ??
-              0),
-    );
-    if (profile != null && currentLoad + demande.poidsKg > profile.capacityKg) {
-      context.push('${AppRoutes.distributorRequests}/${demande.id}/accepter');
-      return;
-    }
     if (profile != null &&
         state.arrets.length >= profile.maxSimultaneousRequests) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -306,19 +347,17 @@ class DistributorRequestDetailScreen extends StatelessWidget {
     }
 
     try {
-      await state.updateDemandeStatus(demande.id, StatutDemande.enCours);
+      await state.updateDemandeStatus(demande.id, StatutDemande.acceptee);
       if (!context.mounted) return;
       context.go(AppRoutes.distributorTour);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Demande ajoutée à votre tournée.')),
       );
-    } on StateError {
+    } catch (error) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Demande déjà prise par un autre distributeur'),
-        ),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('$error')));
     }
   }
 
@@ -347,7 +386,15 @@ class DistributorRequestDetailScreen extends StatelessWidget {
       ),
     );
     if (confirmed != true || !context.mounted) return;
-    await state.updateDemandeStatus(demande.id, StatutDemande.enAttente);
+    try {
+      await state.updateDemandeStatus(demande.id, StatutDemande.enAttente);
+    } catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('$error')));
+      return;
+    }
     if (!context.mounted) return;
     context.go(AppRoutes.distributorRequests);
   }
@@ -393,6 +440,26 @@ class DistributorOpenRequestsScreen extends StatelessWidget {
                     icon: const Icon(Icons.tune, color: AppColors.orange),
                   ),
                 ),
+                if (state.loading && state.demandes.isEmpty)
+                  const Center(child: CircularProgressIndicator())
+                else if (state.error != null && state.demandes.isEmpty)
+                  AppCard(
+                    child: Column(
+                      children: [
+                        Text(state.error!),
+                        TextButton(
+                          onPressed: state.load,
+                          child: const Text('Réessayer'),
+                        ),
+                      ],
+                    ),
+                  )
+                else if (open.isEmpty)
+                  const AppCard(
+                    child: Text(
+                      'Aucune demande ouverte dans votre rayon pour le moment.',
+                    ),
+                  ),
                 ...open.map(
                   (item) => Padding(
                     padding: EdgeInsets.only(bottom: 10.h),
@@ -510,118 +577,6 @@ class _DistributorRadiusScreenState extends State<DistributorRadiusScreen> {
             state.setSearchRadius(_radius);
             context.pop();
           },
-        ),
-      ],
-    );
-  }
-}
-
-class DistributorAcceptRequestScreen extends StatelessWidget {
-  const DistributorAcceptRequestScreen({super.key, required this.id});
-
-  final String id;
-
-  @override
-  Widget build(BuildContext context) {
-    final state = context.watch<DistributorDataController>();
-    final request = state.demandes.where((item) => item.id == id).firstOrNull;
-    if (request == null) {
-      return const _DistributorPage(
-        title: 'Accepter la demande',
-        subtitle: 'Cette demande n’est plus disponible.',
-        headerVariant: AppHeaderVariant.back,
-        children: [],
-      );
-    }
-    final currentLoad = state.arrets.fold<int>(
-      0,
-      (total, stop) =>
-          total +
-          (state.demandes
-                  .where((item) => item.id == stop.id)
-                  .firstOrNull
-                  ?.poidsKg ??
-              0),
-    );
-    final nextLoad = currentLoad + request.poidsKg;
-    final capacity = state.profil?.capacityKg ?? 1500;
-
-    return _DistributorPage(
-      title: 'Accepter la demande',
-      subtitle: '${request.commerce} · ${request.lignes.length} produits',
-      headerVariant: AppHeaderVariant.back,
-      children: [
-        const InfoBanner(
-          title:
-              'Attention : votre capacité sera dépassée si vous acceptez cette demande.',
-          color: AppColors.redLight,
-          icon: Icons.warning_amber_rounded,
-        ),
-        SizedBox(height: 14.h),
-        AppCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Expanded(child: Text('Chargement prévu')),
-                  StatusBadge(label: '+ ${request.poidsKg} kg'),
-                ],
-              ),
-              SizedBox(height: 12.h),
-              LinearProgressIndicator(
-                value: (nextLoad / capacity).clamp(0, 1),
-                color: AppColors.red,
-                backgroundColor: AppColors.redLight,
-              ),
-              SizedBox(height: 8.h),
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                spacing: 8.w,
-                runSpacing: 4.h,
-                children: [
-                  Text('$nextLoad kg'),
-                  Text('Capacité : $capacity kg'),
-                ],
-              ),
-            ],
-          ),
-        ),
-        SizedBox(height: 18.h),
-        AppButton(
-          text: 'Accepter quand même',
-          type: AppButtonType.secondary,
-          onPressed: () async {
-            if (state.arrets.length >=
-                (state.profil?.maxSimultaneousRequests ?? 20)) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text(
-                    'Votre limite de demandes simultanées est atteinte.',
-                  ),
-                ),
-              );
-              return;
-            }
-            try {
-              await state.updateDemandeStatus(id, StatutDemande.enCours);
-              if (!context.mounted) return;
-              context.go(AppRoutes.distributorTour);
-            } on StateError {
-              if (!context.mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Demande déjà prise par un autre distributeur'),
-                ),
-              );
-            }
-          },
-        ),
-        SizedBox(height: 8.h),
-        AppButton(
-          text: 'Refuser cette demande',
-          type: AppButtonType.outlined,
-          onPressed: () => context.pop(),
         ),
       ],
     );

@@ -6,6 +6,7 @@ import 'package:distritour_shared/core/widgets/app_card.dart';
 import 'package:distritour_shared/core/widgets/app_header.dart';
 import 'package:distritour_shared/core/widgets/page_title.dart';
 import 'package:distritour_shared/core/widgets/status_badge.dart';
+import 'package:distritour_shared/core/services/api.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:go_router/go_router.dart';
@@ -42,71 +43,94 @@ class MerchantStockScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Consumer<MerchantDataController>(
-      builder: (context, state, _) => merchantPage(
-        title: 'Mon stock',
-        subtitle: 'Anticipez vos prochains besoins.',
-        children: [
-          AppCard(
-            backgroundColor: AppColors.nightBrown,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '3 produits à surveiller',
-                  style: AppTextStyles.titleSmall.copyWith(
-                    color: AppColors.white,
-                  ),
-                ),
-                SizedBox(height: 6.h),
-                Text(
-                  'Préparez votre réapprovisionnement.',
-                  style: AppTextStyles.bodySmall.copyWith(
-                    color: AppColors.white,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          SizedBox(height: 14.h),
-          ...state.stockItems.map(
-            (p) => Padding(
-              padding: EdgeInsets.only(bottom: 8.h),
-              child: AppCard(
-                child: Row(
+      builder: (context, state, _) {
+        final lowStockCount = state.stockItems
+            .where(
+              (product) =>
+                  product.quantite <= product.seuilMinimum &&
+                  product.seuilMinimum > 0,
+            )
+            .length;
+        return merchantPage(
+          title: 'Mon stock',
+          subtitle: 'Anticipez vos prochains besoins.',
+          children: [
+            if (state.loading && state.stockItems.isEmpty)
+              const Center(child: CircularProgressIndicator())
+            else if (state.error != null && state.stockItems.isEmpty)
+              AppCard(child: Text(state.error!))
+            else ...[
+              AppCard(
+                backgroundColor: AppColors.nightBrown,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${p.nom} · ${p.description}',
-                            style: AppTextStyles.titleSmall,
-                          ),
-                          Text(
-                            '${p.quantite} unités restantes',
-                            style: AppTextStyles.bodySmall,
-                          ),
-                        ],
+                    Text(
+                      '$lowStockCount produit${lowStockCount == 1 ? '' : 's'} à surveiller',
+                      style: AppTextStyles.titleSmall.copyWith(
+                        color: AppColors.white,
                       ),
                     ),
-                    StatusBadge(
-                      label: p.quantite < 5 ? 'À commander' : 'Stock suffisant',
-                      type: p.quantite < 5
-                          ? StatusBadgeType.warning
-                          : StatusBadgeType.success,
+                    SizedBox(height: 6.h),
+                    Text(
+                      'Préparez votre réapprovisionnement.',
+                      style: AppTextStyles.bodySmall.copyWith(
+                        color: AppColors.white,
+                      ),
                     ),
                   ],
                 ),
               ),
-            ),
-          ),
-          SizedBox(height: 10.h),
-          AppButton(
-            text: 'Préparer une demande',
-            onPressed: () => context.push(AppRoutes.nouvelleDemande),
-          ),
-        ],
-      ),
+              SizedBox(height: 14.h),
+              ...state.stockItems.map(
+                (p) => Padding(
+                  padding: EdgeInsets.only(bottom: 8.h),
+                  child: AppCard(
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${p.nom} · ${p.description}',
+                                style: AppTextStyles.titleSmall,
+                              ),
+                              Text(
+                                '${p.quantite} unités restantes',
+                                style: AppTextStyles.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ),
+                        StatusBadge(
+                          label:
+                              p.quantite <= p.seuilMinimum && p.seuilMinimum > 0
+                              ? 'À commander'
+                              : 'Stock suffisant',
+                          type:
+                              p.quantite <= p.seuilMinimum && p.seuilMinimum > 0
+                              ? StatusBadgeType.warning
+                              : StatusBadgeType.success,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              SizedBox(height: 10.h),
+              AppButton(
+                text: 'Préparer une demande',
+                onPressed: () => context.push(AppRoutes.nouvelleDemande),
+              ),
+              if (state.stockItems.isEmpty)
+                const AppCard(
+                  child: Text('Aucun produit enregistré en stock.'),
+                ),
+            ],
+          ],
+        );
+      },
     );
   }
 }
@@ -306,14 +330,8 @@ class MerchantProfileScreen extends StatefulWidget {
 
 class _MerchantProfileScreenState extends State<MerchantProfileScreen> {
   final controllers = List.generate(4, (_) => TextEditingController());
-  @override
-  void initState() {
-    super.initState();
-    controllers[0].text = 'Épicerie El Baraka';
-    controllers[1].text = '0555 12 34 56';
-    controllers[2].text = '12 rue des Frères Amrani, Bouira';
-    controllers[3].text = '08:00 – 20:00';
-  }
+  bool initialized = false;
+  bool saving = false;
 
   @override
   void dispose() {
@@ -325,6 +343,15 @@ class _MerchantProfileScreenState extends State<MerchantProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final state = context.watch<MerchantDataController>();
+    final profile = state.commercant;
+    if (profile != null && !initialized) {
+      initialized = true;
+      controllers[0].text = profile.nom;
+      controllers[1].text = profile.telephone;
+      controllers[2].text = profile.adresse;
+      controllers[3].text = profile.horaires;
+    }
     final labels = [
       'Nom du commerce',
       'Téléphone',
@@ -335,37 +362,81 @@ class _MerchantProfileScreenState extends State<MerchantProfileScreen> {
       title: 'Mon profil',
       subtitle: 'Informations de votre commerce',
       children: [
-        ...labels.asMap().entries.map(
-          (e) => Padding(
-            padding: EdgeInsets.only(bottom: 10.h),
-            child: TextField(
-              controller: controllers[e.key],
-              decoration: InputDecoration(labelText: e.value),
+        if (state.loading && profile == null)
+          const Center(child: CircularProgressIndicator())
+        else if (state.error != null && profile == null)
+          AppCard(child: Text(state.error!))
+        else ...[
+          ...labels.asMap().entries.map(
+            (e) => Padding(
+              padding: EdgeInsets.only(bottom: 10.h),
+              child: TextField(
+                controller: controllers[e.key],
+                decoration: InputDecoration(labelText: e.value),
+              ),
             ),
           ),
-        ),
-        AppCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Expanded(child: Text('Position GPS')),
-                  StatusBadge(label: '± 12 m', type: StatusBadgeType.success),
-                ],
-              ),
-              SizedBox(height: 8.h),
-              const Text('Actualisée il y a 2 min · 36.3749, 3.9020'),
-            ],
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Expanded(child: Text('Position GPS')),
+                    StatusBadge(
+                      label: profile == null || profile.adresse.isEmpty
+                          ? 'Non renseignée'
+                          : 'Configurée',
+                      type: profile == null || profile.adresse.isEmpty
+                          ? StatusBadgeType.warning
+                          : StatusBadgeType.success,
+                    ),
+                  ],
+                ),
+                SizedBox(height: 8.h),
+                Text(
+                  profile?.adresse.isNotEmpty == true
+                      ? profile!.adresse
+                      : 'Ajoutez une adresse dans votre profil.',
+                ),
+              ],
+            ),
           ),
-        ),
-        SizedBox(height: 16.h),
-        AppButton(
-          text: 'Enregistrer',
-          onPressed: () => ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(const SnackBar(content: Text('Profil enregistré'))),
-        ),
+          SizedBox(height: 16.h),
+          AppButton(
+            text: saving ? 'Enregistrement…' : 'Enregistrer',
+            onPressed: saving
+                ? null
+                : () async {
+                    setState(() => saving = true);
+                    try {
+                      await context
+                          .read<MerchantDataController>()
+                          .modifierProfil(
+                            Commercant(
+                              nom: controllers[0].text.trim(),
+                              telephone: controllers[1].text.trim(),
+                              adresse: controllers[2].text.trim(),
+                              horaires: controllers[3].text.trim(),
+                            ),
+                          );
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Profil enregistré')),
+                        );
+                      }
+                    } catch (error) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(
+                          context,
+                        ).showSnackBar(SnackBar(content: Text('$error')));
+                      }
+                    } finally {
+                      if (mounted) setState(() => saving = false);
+                    }
+                  },
+          ),
+        ],
       ],
     );
   }
@@ -455,7 +526,6 @@ class MerchantFavoritesScreen extends StatefulWidget {
 }
 
 class _MerchantFavoritesScreenState extends State<MerchantFavoritesScreen> {
-  final ids = {'1', '2'};
   @override
   Widget build(BuildContext context) {
     return Consumer<MerchantDataController>(
@@ -476,7 +546,7 @@ class _MerchantFavoritesScreenState extends State<MerchantFavoritesScreen> {
                 ),
                 SizedBox(height: 6.h),
                 Text(
-                  '${ids.length} distributeurs enregistrés',
+                  '${state.distributeursItems.length} distributeurs enregistrés',
                   style: AppTextStyles.bodySmall.copyWith(
                     color: AppColors.white,
                   ),
@@ -485,49 +555,39 @@ class _MerchantFavoritesScreenState extends State<MerchantFavoritesScreen> {
             ),
           ),
           SizedBox(height: 12.h),
-          ...state.distributeursItems
-              .where((d) => ids.contains(d.id))
-              .map(
-                (d) => Padding(
-                  padding: EdgeInsets.only(bottom: 8.h),
-                  child: AppCard(
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(d.nom, style: AppTextStyles.titleSmall),
-                              Text(
-                                d.specialite,
-                                style: AppTextStyles.bodySmall,
-                              ),
-                              Text(
-                                '★ ${d.note} / 5 · ${d.avis} avis',
-                                style: AppTextStyles.caption,
-                              ),
-                            ],
+          ...state.distributeursItems.map(
+            (d) => Padding(
+              padding: EdgeInsets.only(bottom: 8.h),
+              child: AppCard(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(d.nom, style: AppTextStyles.titleSmall),
+                          Text(d.specialite, style: AppTextStyles.bodySmall),
+                          Text(
+                            '★ ${d.note} / 5 · ${d.avis} avis',
+                            style: AppTextStyles.caption,
                           ),
-                        ),
-                        IconButton(
-                          onPressed: () => setState(() => ids.remove(d.id)),
-                          icon: const Icon(Icons.star, color: AppColors.orange),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
+                  ],
                 ),
               ),
+            ),
+          ),
+          if (state.distributeursItems.isEmpty)
+            const AppCard(child: Text('Aucun distributeur favori enregistré.')),
           AppButton(
             text: 'Préparer une demande',
             type: AppButtonType.outlined,
             onPressed: () => context.push(AppRoutes.nouvelleDemande),
           ),
           SizedBox(height: 10.h),
-          const Text(
-            'Enregistrez un distributeur depuis sa fiche pour le retrouver ici.',
-            textAlign: TextAlign.center,
-          ),
+          if (state.error != null) Text(state.error!),
         ],
       ),
     );
@@ -535,14 +595,16 @@ class _MerchantFavoritesScreenState extends State<MerchantFavoritesScreen> {
 }
 
 class MerchantEvaluationScreen extends StatefulWidget {
-  const MerchantEvaluationScreen({super.key});
+  const MerchantEvaluationScreen({super.key, this.requestId});
+  final String? requestId;
   @override
   State<MerchantEvaluationScreen> createState() =>
       _MerchantEvaluationScreenState();
 }
 
 class _MerchantEvaluationScreenState extends State<MerchantEvaluationScreen> {
-  int rating = 4;
+  int rating = 5;
+  bool saving = false;
   final comment = TextEditingController();
   @override
   void dispose() {
@@ -552,79 +614,126 @@ class _MerchantEvaluationScreenState extends State<MerchantEvaluationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return merchantPage(
-      title: 'Votre avis compte',
-      subtitle: 'Comment s’est passée votre livraison ?',
-      children: [
-        AppCard(
-          backgroundColor: AppColors.nightBrown,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+    return Consumer<MerchantDataController>(
+      builder: (context, state, _) {
+        final eligible = state.demandesItems
+            .where(
+              (demande) =>
+                  demande.statut == StatutDemande.livree &&
+                  !demande.evaluated &&
+                  (widget.requestId == null || demande.id == widget.requestId),
+            )
+            .toList();
+        final demande = eligible.isEmpty ? null : eligible.first;
+        return merchantPage(
+          title: 'Votre avis compte',
+          subtitle: 'Comment s’est passée votre livraison ?',
+          children: [
+            if (demande == null)
+              const AppCard(
+                child: Text('Aucune livraison terminée ne peut être évaluée.'),
+              )
+            else ...[
+              AppCard(
+                backgroundColor: AppColors.nightBrown,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      demande.titre,
+                      style: AppTextStyles.titleSmall.copyWith(
+                        color: AppColors.white,
+                      ),
+                    ),
+                    Text(
+                      '${demande.date} · ${demande.lignes.length} produit${demande.lignes.length == 1 ? '' : 's'}',
+                      style: AppTextStyles.bodySmall.copyWith(
+                        color: AppColors.white,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(height: 16.h),
               Text(
-                'Farine, levure',
-                style: AppTextStyles.titleSmall.copyWith(
-                  color: AppColors.white,
+                'Évaluez votre distributeur',
+                style: AppTextStyles.titleMedium,
+              ),
+              SizedBox(height: 10.h),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: List.generate(
+                  5,
+                  (i) => IconButton(
+                    onPressed: () => setState(() => rating = i + 1),
+                    icon: Icon(
+                      i < rating ? Icons.star : Icons.star_border,
+                      color: AppColors.orange,
+                      size: 38.r,
+                    ),
+                  ),
                 ),
               ),
               Text(
-                'Livrée hier · 2 produits',
-                style: AppTextStyles.bodySmall.copyWith(color: AppColors.white),
+                '$rating / 5 · ${rating >= 4
+                    ? 'Très satisfait'
+                    : rating >= 3
+                    ? 'Satisfait'
+                    : 'À améliorer'}',
+                textAlign: TextAlign.center,
               ),
-              Text(
-                'Épicerie El Baraka',
-                style: AppTextStyles.bodySmall.copyWith(color: AppColors.white),
+              SizedBox(height: 12.h),
+              TextField(
+                controller: comment,
+                maxLength: 300,
+                maxLines: 4,
+                decoration: const InputDecoration(
+                  labelText: 'Un commentaire ? (facultatif)',
+                  hintText: 'Qu’avez-vous apprécié ? Que peut-on améliorer ?',
+                ),
+              ),
+              SizedBox(height: 16.h),
+              AppButton(
+                text: saving ? 'Envoi…' : 'Envoyer mon avis',
+                onPressed: saving
+                    ? null
+                    : () async {
+                        setState(() => saving = true);
+                        try {
+                          await Api.evaluer(
+                            int.parse(demande.id),
+                            rating,
+                            commentaire: comment.text.trim(),
+                          );
+                          await state.load();
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Votre avis a été envoyé'),
+                              ),
+                            );
+                            context.pop();
+                          }
+                        } catch (error) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(
+                              context,
+                            ).showSnackBar(SnackBar(content: Text('$error')));
+                          }
+                        } finally {
+                          if (mounted) setState(() => saving = false);
+                        }
+                      },
               ),
             ],
-          ),
-        ),
-        SizedBox(height: 16.h),
-        Text('Évaluez votre distributeur', style: AppTextStyles.titleMedium),
-        SizedBox(height: 10.h),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: List.generate(
-            5,
-            (i) => IconButton(
-              onPressed: () => setState(() => rating = i + 1),
-              icon: Icon(
-                i < rating ? Icons.star : Icons.star_border,
-                color: AppColors.orange,
-                size: 38.r,
-              ),
+            SizedBox(height: 8.h),
+            const Text(
+              'Votre retour aide les commerces à choisir leurs partenaires.',
+              textAlign: TextAlign.center,
             ),
-          ),
-        ),
-        Text(
-          '$rating / 5 · ${rating >= 4
-              ? 'Très satisfait'
-              : rating >= 3
-              ? 'Satisfait'
-              : 'À améliorer'}',
-          textAlign: TextAlign.center,
-        ),
-        SizedBox(height: 12.h),
-        TextField(
-          controller: comment,
-          maxLines: 4,
-          decoration: const InputDecoration(
-            labelText: 'Un commentaire ? (facultatif)',
-            hintText: 'Qu’avez-vous apprécié ? Que peut-on améliorer ?',
-          ),
-        ),
-        SizedBox(height: 16.h),
-        AppButton(
-          text: 'Envoyer mon avis',
-          onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Votre avis a été envoyé')),
-          ),
-        ),
-        SizedBox(height: 8.h),
-        const Text(
-          'Votre retour aide les commerces à choisir leurs partenaires.',
-          textAlign: TextAlign.center,
-        ),
-      ],
+          ],
+        );
+      },
     );
   }
 }
@@ -633,41 +742,42 @@ class MerchantHistoryScreen extends StatelessWidget {
   const MerchantHistoryScreen({super.key});
   @override
   Widget build(BuildContext context) {
-    return merchantPage(
-      title: 'Historique des commandes',
-      subtitle: 'Vos demandes, du premier au dernier colis.',
-      children: [
-        SegmentedButton<String>(
-          segments: const [
-            ButtonSegment(value: 'Toutes', label: Text('Toutes · 3')),
-            ButtonSegment(value: 'Novembre', label: Text('Novembre 2026')),
-          ],
-          selected: const {'Toutes'},
-          onSelectionChanged: (_) {},
-        ),
-        SizedBox(height: 12.h),
-        _history(
-          context,
-          'Lait, huile, sucre',
-          '3 produits · Livraison aujourd’hui',
-          'Suivre la livraison →',
-          '/demandes/1/suivi',
-        ),
-        _history(
-          context,
-          'Eau minérale',
-          '1 produit · Livraison sous 48 h',
-          'Voir ma demande →',
-          '/demandes/2',
-        ),
-        _history(
-          context,
-          'Farine, levure',
-          '2 produits · Livraison terminée',
-          'Évaluer cette livraison →',
-          AppRoutes.compteEvaluer,
-        ),
-      ],
+    return Consumer<MerchantDataController>(
+      builder: (context, state, _) => merchantPage(
+        title: 'Historique des commandes',
+        subtitle: 'Vos demandes du premier au dernier colis.',
+        children: [
+          if (state.loading && state.demandesItems.isEmpty)
+            const Center(child: CircularProgressIndicator())
+          else if (state.error != null && state.demandesItems.isEmpty)
+            AppCard(child: Text(state.error!))
+          else if (state.demandesItems.isEmpty)
+            const AppCard(child: Text('Aucune demande dans votre historique.')),
+          ...state.demandesItems.map((demande) {
+            final route = demande.statut == StatutDemande.enCours
+                ? '/demandes/${demande.id}/suivi'
+                : demande.statut == StatutDemande.livree && !demande.evaluated
+                ? AppRoutes.compteEvaluer
+                : '/demandes/${demande.id}';
+            final action = demande.statut == StatutDemande.enCours
+                ? 'Suivre la livraison →'
+                : demande.statut == StatutDemande.livree && !demande.evaluated
+                ? 'Évaluer cette livraison →'
+                : 'Voir ma demande →';
+            return _history(
+              context,
+              demande.titre,
+              '${demande.lignes.length} produit${demande.lignes.length == 1 ? '' : 's'} · ${demande.date}',
+              action,
+              route,
+              extra:
+                  demande.statut == StatutDemande.livree && !demande.evaluated
+                  ? demande.id
+                  : null,
+            );
+          }),
+        ],
+      ),
     );
   }
 
@@ -676,8 +786,9 @@ class MerchantHistoryScreen extends StatelessWidget {
     String title,
     String subtitle,
     String action,
-    String route,
-  ) {
+    String route, {
+    Object? extra,
+  }) {
     return Padding(
       padding: EdgeInsets.only(bottom: 8.h),
       child: AppCard(
@@ -690,7 +801,7 @@ class MerchantHistoryScreen extends StatelessWidget {
             Align(
               alignment: Alignment.centerRight,
               child: TextButton(
-                onPressed: () => context.push(route),
+                onPressed: () => context.push(route, extra: extra),
                 child: Text(action),
               ),
             ),
@@ -710,19 +821,30 @@ class MerchantNotificationsScreen extends StatelessWidget {
         title: 'Notifications',
         subtitle: 'Les dernières nouvelles de votre activité.',
         children: [
-          Text('Aujourd’hui', style: AppTextStyles.titleMedium),
-          SizedBox(height: 8.h),
+          if (state.loading && state.notificationsItems.isEmpty)
+            const Center(child: CircularProgressIndicator())
+          else if (state.error != null && state.notificationsItems.isEmpty)
+            AppCard(child: Text(state.error!))
+          else if (state.notificationsItems.isEmpty)
+            const AppCard(child: Text('Aucune notification pour le moment.')),
           ...state.notificationsItems.asMap().entries.map((entry) {
             final n = entry.value;
-            final route = entry.key == 0
-                ? '/demandes/1/suivi'
-                : entry.key == 1
-                ? '/demandes/2'
-                : AppRoutes.compteEvaluer;
             return Padding(
               padding: EdgeInsets.only(bottom: 8.h),
               child: AppCard(
-                onTap: () => context.push(route),
+                onTap: n.lue
+                    ? null
+                    : () async {
+                        try {
+                          await state.marquerNotificationLue(n.id);
+                        } catch (error) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(
+                              context,
+                            ).showSnackBar(SnackBar(content: Text('$error')));
+                          }
+                        }
+                      },
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -731,7 +853,7 @@ class MerchantNotificationsScreen extends StatelessWidget {
                     Text(n.message, style: AppTextStyles.bodySmall),
                     SizedBox(height: 6.h),
                     Text(
-                      n.date,
+                      '${n.date}${n.lue ? ' · Lue' : ' · Non lue'}',
                       style: AppTextStyles.caption.copyWith(
                         color: AppColors.orange,
                       ),
@@ -757,41 +879,55 @@ class MerchantStatisticsScreen extends StatelessWidget {
   const MerchantStatisticsScreen({super.key});
   @override
   Widget build(BuildContext context) {
-    return merchantPage(
-      title: 'Mes statistiques',
-      subtitle: 'Ce mois-ci',
-      children: [
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 10.h,
-          crossAxisSpacing: 10.w,
-          childAspectRatio: 1.45,
+    return Consumer<MerchantDataController>(
+      builder: (context, state, _) {
+        final total = state.demandesItems.length;
+        final delivered = state.demandesItems
+            .where((d) => d.statut == StatutDemande.livree)
+            .length;
+        final active = state.demandesItems
+            .where(
+              (d) =>
+                  d.statut == StatutDemande.acceptee ||
+                  d.statut == StatutDemande.enCours,
+            )
+            .length;
+        final cancelled = state.demandesItems
+            .where(
+              (d) =>
+                  d.statut == StatutDemande.annulee ||
+                  d.statut == StatutDemande.expiree,
+            )
+            .length;
+        return merchantPage(
+          title: 'Mes statistiques',
+          subtitle: 'Bilan de vos demandes',
           children: [
-            _stat('Demandes envoyées', '18'),
-            _stat('Livrées', '16'),
-            _stat('Délai moyen', '3 h 20'),
-            _stat('Distributeurs', '4'),
-          ],
-        ),
-        SizedBox(height: 14.h),
-        AppCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Produits les plus demandés',
-                style: AppTextStyles.titleSmall,
+            if (state.loading && total == 0)
+              const Center(child: CircularProgressIndicator())
+            else if (state.error != null && total == 0)
+              AppCard(child: Text(state.error!))
+            else ...[
+              GridView.count(
+                crossAxisCount: 2,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 10.h,
+                crossAxisSpacing: 10.w,
+                childAspectRatio: 1.45,
+                children: [
+                  _stat('Demandes envoyées', '$total'),
+                  _stat('Livrées', '$delivered'),
+                  _stat('En cours', '$active'),
+                  _stat('Annulées / expirées', '$cancelled'),
+                ],
               ),
-              SizedBox(height: 12.h),
-              _bar('Lait', .62),
-              _bar('Huile', .41),
-              _bar('Sucre', .28),
+              if (total == 0)
+                const AppCard(child: Text('Aucune donnée à afficher.')),
             ],
-          ),
-        ),
-      ],
+          ],
+        );
+      },
     );
   }
 
@@ -802,25 +938,6 @@ class MerchantStatisticsScreen extends StatelessWidget {
       children: [
         Text(value, style: AppTextStyles.titleLarge),
         Text(label, style: AppTextStyles.bodySmall),
-      ],
-    ),
-  );
-  Widget _bar(String label, double value) => Padding(
-    padding: EdgeInsets.only(bottom: 10.h),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: AppTextStyles.bodySmall),
-        SizedBox(height: 5.h),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(20.r),
-          child: LinearProgressIndicator(
-            value: value,
-            minHeight: 8.h,
-            backgroundColor: AppColors.divider,
-            color: AppColors.orange,
-          ),
-        ),
       ],
     ),
   );

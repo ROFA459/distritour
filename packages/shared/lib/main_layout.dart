@@ -198,45 +198,51 @@ class MainLayout extends StatelessWidget {
                                 curve: Curves.easeOut,
                                 padding: EdgeInsets.only(top: 8.h),
                                 alignment: Alignment.center,
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    AnimatedScale(
-                                      scale: selected ? 1.12 : 1,
-                                      duration: const Duration(
-                                        milliseconds: 220,
-                                      ),
-                                      curve: Curves.easeOutBack,
-                                      child: SvgPicture.asset(
-                                        svgIcons[index],
-                                        package: 'distritour_shared',
-                                        width: 22.r,
-                                        height: 22.r,
-                                        colorFilter: ColorFilter.mode(
-                                          selected
-                                              ? selectedColor
-                                              : AppColors.textSecondary,
-                                          BlendMode.srcIn,
+                                // icon and label scale with `.r`, the bar height
+                                // with `.h`: shrink to fit instead of overflowing
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      AnimatedScale(
+                                        scale: selected ? 1.12 : 1,
+                                        duration: const Duration(
+                                          milliseconds: 220,
+                                        ),
+                                        curve: Curves.easeOutBack,
+                                        child: SvgPicture.asset(
+                                          svgIcons[index],
+                                          package: 'distritour_shared',
+                                          width: 22.r,
+                                          height: 22.r,
+                                          colorFilter: ColorFilter.mode(
+                                            selected
+                                                ? selectedColor
+                                                : AppColors.textSecondary,
+                                            BlendMode.srcIn,
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                    SizedBox(height: 4.h),
-                                    AnimatedDefaultTextStyle(
-                                      duration: const Duration(
-                                        milliseconds: 220,
+                                      SizedBox(height: 4.h),
+                                      AnimatedDefaultTextStyle(
+                                        duration: const Duration(
+                                          milliseconds: 220,
+                                        ),
+                                        style: AppTextStyles.caption.copyWith(
+                                          fontSize: 10.sp,
+                                          color: selected
+                                              ? selectedColor
+                                              : AppColors.textSecondary,
+                                          fontWeight: selected
+                                              ? FontWeight.w700
+                                              : FontWeight.w500,
+                                        ),
+                                        child: Text(labels[index]),
                                       ),
-                                      style: AppTextStyles.caption.copyWith(
-                                        fontSize: 10.sp,
-                                        color: selected
-                                            ? selectedColor
-                                            : AppColors.textSecondary,
-                                        fontWeight: selected
-                                            ? FontWeight.w700
-                                            : FontWeight.w500,
-                                      ),
-                                      child: Text(labels[index]),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),

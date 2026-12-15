@@ -20,74 +20,77 @@ class DistributorAccountScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      top: false,
-      child: SingleChildScrollView(
-        padding: EdgeInsets.all(20.r),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const AppHeader(isDistributor: true),
-            SizedBox(height: 18.h),
-            const PageTitle(
-              title: 'Mon espace distributeur',
-              subtitle: 'Tout votre compte, au même endroit.',
-            ),
-            SizedBox(height: 16.h),
-            const DarkCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Votre activité DistriTour'),
-                  SizedBox(height: 4),
-                  Text('Espace distributeur'),
-                ],
+    return Scaffold(
+      body: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.all(20.r),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const AppHeader(isDistributor: true),
+              SizedBox(height: 18.h),
+              const PageTitle(
+                title: 'Mon espace distributeur',
+                subtitle: 'Tout votre compte, au même endroit.',
               ),
-            ),
-            SizedBox(height: 12.h),
-            MenuRow(
-              title: 'Demandes clients',
-              icon: Icons.receipt_long_outlined,
-              onTap: () => context.go(AppRoutes.distributorRequests),
-            ),
-            MenuRow(
-              title: 'Ma tournée',
-              icon: Icons.route_outlined,
-              onTap: () => context.go(AppRoutes.distributorTour),
-            ),
-            MenuRow(
-              title: 'Mon stock',
-              icon: Icons.inventory_2_outlined,
-              onTap: () => context.go(AppRoutes.distributorStock),
-            ),
-            MenuRow(
-              title: 'Mes statistiques',
-              icon: Icons.bar_chart_outlined,
-              onTap: () => context.go(AppRoutes.distributorStats),
-            ),
-            MenuRow(
-              title: 'Mon profil',
-              icon: Icons.person_outline,
-              onTap: () => context.go(AppRoutes.distributorProfile),
-            ),
-            MenuRow(
-              title: 'Aide et support',
-              icon: Icons.help_outline,
-              onTap: () => context.push('${AppRoutes.distributorAccount}/aide'),
-            ),
-            MenuRow(
-              title: 'Paramètres',
-              icon: Icons.settings_outlined,
-              onTap: () =>
-                  context.push('${AppRoutes.distributorAccount}/parametres'),
-            ),
-            SizedBox(height: 10.h),
-            AppButton(
-              text: 'Se déconnecter',
-              type: AppButtonType.outlined,
-              onPressed: () => _confirmLogout(context),
-            ),
-          ],
+              SizedBox(height: 16.h),
+              const DarkCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Votre activité DistriTour'),
+                    SizedBox(height: 4),
+                    Text('Espace distributeur'),
+                  ],
+                ),
+              ),
+              SizedBox(height: 12.h),
+              MenuRow(
+                title: 'Demandes clients',
+                icon: Icons.receipt_long_outlined,
+                onTap: () => context.go(AppRoutes.distributorRequests),
+              ),
+              MenuRow(
+                title: 'Ma tournée',
+                icon: Icons.route_outlined,
+                onTap: () => context.go(AppRoutes.distributorTour),
+              ),
+              MenuRow(
+                title: 'Mon stock',
+                icon: Icons.inventory_2_outlined,
+                onTap: () => context.go(AppRoutes.distributorStock),
+              ),
+              MenuRow(
+                title: 'Mes statistiques',
+                icon: Icons.bar_chart_outlined,
+                onTap: () => context.go(AppRoutes.distributorStats),
+              ),
+              MenuRow(
+                title: 'Mon profil',
+                icon: Icons.person_outline,
+                onTap: () => context.go(AppRoutes.distributorProfile),
+              ),
+              MenuRow(
+                title: 'Aide et support',
+                icon: Icons.help_outline,
+                onTap: () =>
+                    context.push('${AppRoutes.distributorAccount}/aide'),
+              ),
+              MenuRow(
+                title: 'Paramètres',
+                icon: Icons.settings_outlined,
+                onTap: () =>
+                    context.push('${AppRoutes.distributorAccount}/parametres'),
+              ),
+              SizedBox(height: 10.h),
+              AppButton(
+                text: 'Se déconnecter',
+                type: AppButtonType.outlined,
+                onPressed: () => _confirmLogout(context),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -130,8 +133,7 @@ class _DistributorProfileScreenState extends State<DistributorProfileScreen> {
   final _phone = TextEditingController();
   final _vehicle = TextEditingController();
   final _capacity = TextEditingController();
-  final _area = TextEditingController();
-  final _limit = TextEditingController();
+  final _radius = TextEditingController();
   bool _initialized = false;
 
   @override
@@ -143,8 +145,7 @@ class _DistributorProfileScreenState extends State<DistributorProfileScreen> {
     _phone.text = profile.telephone;
     _vehicle.text = profile.vehicle;
     _capacity.text = '${profile.capacityKg}';
-    _area.text = profile.serviceArea;
-    _limit.text = '${profile.maxSimultaneousRequests}';
+    _radius.text = '${profile.serviceRadiusKm}';
     _initialized = true;
   }
 
@@ -153,53 +154,77 @@ class _DistributorProfileScreenState extends State<DistributorProfileScreen> {
     _phone.dispose();
     _vehicle.dispose();
     _capacity.dispose();
-    _area.dispose();
-    _limit.dispose();
+    _radius.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: EdgeInsets.all(20.r),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const AppHeader(
-              isDistributor: true,
-              variant: AppHeaderVariant.notifications,
-            ),
-            SizedBox(height: 18.h),
-            const PageTitle(
-              title: 'Mon profil',
-              subtitle: 'Informations de votre activité',
-            ),
-            SizedBox(height: 16.h),
-            AppTextField(
-              label: 'Téléphone',
-              controller: _phone,
-              keyboardType: TextInputType.phone,
-            ),
-            SizedBox(height: 12.h),
-            AppTextField(label: 'Véhicule', controller: _vehicle),
-            SizedBox(height: 12.h),
-            AppTextField(
-              label: 'Capacité (kg)',
-              controller: _capacity,
-              keyboardType: TextInputType.number,
-            ),
-            SizedBox(height: 12.h),
-            AppTextField(label: 'Zone d’activité', controller: _area),
-            SizedBox(height: 12.h),
-            AppTextField(
-              label: 'Limite de demandes simultanées',
-              controller: _limit,
-              keyboardType: TextInputType.number,
-            ),
-            SizedBox(height: 18.h),
-            AppButton(text: 'Enregistrer', onPressed: _save),
-          ],
+    final state = context.watch<DistributorDataController>();
+    return Scaffold(
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: EdgeInsets.all(20.r),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const AppHeader(
+                isDistributor: true,
+                variant: AppHeaderVariant.notifications,
+              ),
+              SizedBox(height: 18.h),
+              const PageTitle(
+                title: 'Mon profil',
+                subtitle: 'Informations de votre activité',
+              ),
+              if (state.loading && state.profil == null)
+                const Center(child: CircularProgressIndicator())
+              else if (state.error != null && state.profil == null)
+                AppCard(
+                  child: Column(
+                    children: [
+                      Text(state.error!),
+                      TextButton(
+                        onPressed: state.load,
+                        child: const Text('Réessayer'),
+                      ),
+                    ],
+                  ),
+                ),
+              SizedBox(height: 16.h),
+              AppTextField(
+                label: 'Téléphone',
+                controller: _phone,
+                keyboardType: TextInputType.phone,
+              ),
+              SizedBox(height: 12.h),
+              AppTextField(label: 'Véhicule', controller: _vehicle),
+              SizedBox(height: 12.h),
+              AppTextField(
+                label: 'Capacité (kg)',
+                controller: _capacity,
+                keyboardType: TextInputType.number,
+              ),
+              SizedBox(height: 12.h),
+              AppTextField(
+                label: 'Rayon de service (km)',
+                controller: _radius,
+                keyboardType: TextInputType.number,
+              ),
+              SizedBox(height: 12.h),
+              AppCard(
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Limite de demandes simultanées'),
+                  trailing: Text(
+                    '${state.profil?.maxSimultaneousRequests ?? 0}',
+                  ),
+                ),
+              ),
+              SizedBox(height: 18.h),
+              AppButton(text: 'Enregistrer', onPressed: _save),
+            ],
+          ),
         ),
       ),
     );
@@ -207,14 +232,14 @@ class _DistributorProfileScreenState extends State<DistributorProfileScreen> {
 
   Future<void> _save() async {
     final capacity = int.tryParse(_capacity.text);
-    final limit = int.tryParse(_limit.text);
+    final radius = int.tryParse(_radius.text);
     if (_phone.text.trim().isEmpty ||
         _vehicle.text.trim().isEmpty ||
-        _area.text.trim().isEmpty ||
         capacity == null ||
         capacity <= 0 ||
-        limit == null ||
-        limit <= 0) {
+        radius == null ||
+        radius < 1 ||
+        radius > 50) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Vérifiez les informations saisies.')),
       );
@@ -224,15 +249,23 @@ class _DistributorProfileScreenState extends State<DistributorProfileScreen> {
     final state = context.read<DistributorDataController>();
     final current = state.profil;
     if (current == null) return;
-    await state.updateProfile(
-      current.copyWith(
-        telephone: _phone.text.trim(),
-        vehicle: _vehicle.text.trim(),
-        capacityKg: capacity,
-        serviceArea: _area.text.trim(),
-        maxSimultaneousRequests: limit,
-      ),
-    );
+    try {
+      await state.updateProfile(
+        current.copyWith(
+          telephone: _phone.text.trim(),
+          vehicle: _vehicle.text.trim(),
+          capacityKg: capacity,
+          serviceRadiusKm: radius,
+          serviceArea: 'Zone $radius km',
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('$error')));
+      return;
+    }
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Votre profil a été enregistré.')),
@@ -323,29 +356,99 @@ class DistributorSettingsScreen extends StatelessWidget {
   }
 }
 
-class DistributorNotificationsScreen extends StatelessWidget {
+class DistributorNotificationsScreen extends StatefulWidget {
   const DistributorNotificationsScreen({super.key});
 
   @override
+  State<DistributorNotificationsScreen> createState() =>
+      _DistributorNotificationsScreenState();
+}
+
+class _DistributorNotificationsScreenState
+    extends State<DistributorNotificationsScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        context.read<DistributorDataController>().rafraichirNotifications();
+      }
+    });
+  }
+
+  Future<void> _marquerLue(
+    DistributorDataController state,
+    String id,
+  ) async {
+    try {
+      await state.marquerNotificationLue(id);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('$error')));
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return _AccountSubPage(
-      title: 'Notifications',
-      subtitle: 'Les dernières nouvelles de votre activité.',
-      headerVariant: AppHeaderVariant.notifications,
-      content: const [
-        _HelpRow(
-          title: 'Nouvelle demande à proximité',
-          body: 'Une demande de commerce est disponible dans votre rayon.',
-        ),
-        _HelpRow(
-          title: 'Tournée mise à jour',
-          body: 'Votre itinéraire sera recalculé après chaque arrêt.',
-        ),
-        _HelpRow(
-          title: 'Stock à réapprovisionner',
-          body: 'Vérifiez vos produits dont le stock est faible.',
-        ),
-      ],
+    return Consumer<DistributorDataController>(
+      builder: (context, state, _) {
+        final content = <Widget>[];
+        if (state.loading && state.notifications.isEmpty) {
+          content.add(const Center(child: CircularProgressIndicator()));
+        } else if (state.error != null && state.notifications.isEmpty) {
+          content.add(
+            AppCard(
+              child: Column(
+                children: [
+                  Text(state.error!),
+                  TextButton(
+                    onPressed: state.rafraichirNotifications,
+                    child: const Text('Réessayer'),
+                  ),
+                ],
+              ),
+            ),
+          );
+        } else if (state.notifications.isEmpty) {
+          content.add(
+            const AppCard(child: Text('Aucune notification pour le moment.')),
+          );
+        } else {
+          for (final notification in state.notifications) {
+            content.add(
+              AppCard(
+                margin: EdgeInsets.only(bottom: 8.h),
+                onTap: notification.lue
+                    ? null
+                    : () => _marquerLue(state, notification.id),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      notification.message.isEmpty
+                          ? notification.titre
+                          : notification.message,
+                      style: AppTextStyles.titleSmall,
+                    ),
+                    SizedBox(height: 5.h),
+                    Text(notification.date, style: AppTextStyles.caption),
+                    if (notification.lue)
+                      Text('Lue', style: AppTextStyles.caption),
+                  ],
+                ),
+              ),
+            );
+          }
+        }
+        return _AccountSubPage(
+          title: 'Notifications',
+          subtitle: 'Les dernières nouvelles de votre activité.',
+          headerVariant: AppHeaderVariant.notifications,
+          content: content,
+        );
+      },
     );
   }
 }
@@ -365,18 +468,20 @@ class _AccountSubPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: EdgeInsets.all(20.r),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            AppHeader(isDistributor: true, variant: headerVariant),
-            SizedBox(height: 18.h),
-            PageTitle(title: title, subtitle: subtitle),
-            SizedBox(height: 16.h),
-            ...content,
-          ],
+    return Scaffold(
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: EdgeInsets.all(20.r),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AppHeader(isDistributor: true, variant: headerVariant),
+              SizedBox(height: 18.h),
+              PageTitle(title: title, subtitle: subtitle),
+              SizedBox(height: 16.h),
+              ...content,
+            ],
+          ),
         ),
       ),
     );

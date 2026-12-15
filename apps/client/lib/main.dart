@@ -20,6 +20,7 @@ void main() async {
   final profil = ApiProfilRepository();
   final distributeurs = ApiDistributeurRepository();
   final notifications = ApiNotificationRepository();
+  final catalogue = ApiCatalogueRepository();
 
   runApp(
     MultiProvider(
@@ -31,11 +32,14 @@ void main() async {
             profil: profil,
             distributeurs: distributeurs,
             notifications: notifications,
+            catalogue: catalogue,
           )..load(),
+          lazy: true,
         ),
         ChangeNotifierProvider(
           create: (_) =>
               DistributorDataController(repository: distributeur)..load(),
+          lazy: true,
         ),
       ],
       child: const DistriTourClientApp(),

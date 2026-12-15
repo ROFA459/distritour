@@ -8,6 +8,8 @@ class Arret {
     required this.commerce,
     required this.products,
     required this.distanceKm,
+    this.latitude,
+    this.longitude,
     this.isUrgent = false,
     this.isDelivered = false,
   });
@@ -16,6 +18,8 @@ class Arret {
   final String commerce;
   final List<String> products;
   final double distanceKm;
+  final double? latitude;
+  final double? longitude;
   final bool isUrgent;
   final bool isDelivered;
 
@@ -29,13 +33,21 @@ class Tournee {
     required this.durationMinutes,
     this.isActive = true,
     this.deliveredStops = 0,
+    this.distanceBeforeOptimizationKm,
+    this.optimizationGainKm,
+    this.routeSource,
+    this.routeWarning,
   });
 
   final List<Arret> stops;
   final double distanceKm;
-  final int durationMinutes;
+  final int? durationMinutes;
   final bool isActive;
   final int deliveredStops;
+  final double? distanceBeforeOptimizationKm;
+  final double? optimizationGainKm;
+  final String? routeSource;
+  final String? routeWarning;
 
   int get deliveredCount =>
       deliveredStops + stops.where((stop) => stop.isDelivered).length;
@@ -101,8 +113,8 @@ class StatsPeriode {
   final StatsPeriod period;
   final String title;
   final int deliveries;
-  final double distanceKm;
-  final int onTimePercent;
+  final double? distanceKm;
+  final int? onTimePercent;
   final List<String> chartLabels;
   final List<int> chartValues;
   final int highlightedIndex;
@@ -116,6 +128,7 @@ class ProfilDistributeur {
     required this.capacityKg,
     required this.serviceArea,
     required this.maxSimultaneousRequests,
+    this.serviceRadiusKm = 10,
   });
 
   final String telephone;
@@ -123,6 +136,7 @@ class ProfilDistributeur {
   final int capacityKg;
   final String serviceArea;
   final int maxSimultaneousRequests;
+  final int serviceRadiusKm;
 
   ProfilDistributeur copyWith({
     String? telephone,
@@ -130,6 +144,7 @@ class ProfilDistributeur {
     int? capacityKg,
     String? serviceArea,
     int? maxSimultaneousRequests,
+    int? serviceRadiusKm,
   }) {
     return ProfilDistributeur(
       telephone: telephone ?? this.telephone,
@@ -138,6 +153,7 @@ class ProfilDistributeur {
       serviceArea: serviceArea ?? this.serviceArea,
       maxSimultaneousRequests:
           maxSimultaneousRequests ?? this.maxSimultaneousRequests,
+      serviceRadiusKm: serviceRadiusKm ?? this.serviceRadiusKm,
     );
   }
 }

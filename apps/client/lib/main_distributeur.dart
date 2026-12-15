@@ -1,7 +1,7 @@
+import 'package:distritour_shared/core/routing/app_routes.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:distritour_shared/core/services/api.dart';
 
 import 'distributeur/dt_ui.dart';
 import 'distributeur/router.dart';
@@ -12,7 +12,7 @@ final _rootKey = GlobalKey<NavigatorState>(debugLabel: 'root');
 
 final _router = GoRouter(
   navigatorKey: _rootKey,
-  initialLocation: '/distributeur/demandes',
+  initialLocation: AppRoutes.welcome,
   routes: distribRoutes(_rootKey),
 );
 

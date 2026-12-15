@@ -8,8 +8,16 @@ class StockSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Stock
-        fields = ["id", "owner_id", "produit", "description", "quantite", "seuil_min", "faible"]
+        fields = ["id", "owner_id", "produit", "description", "unite", "quantite", "seuil_min", "faible"]
         read_only_fields = ["owner_id"]
+
+
+class CatalogueSerializer(serializers.ModelSerializer):
+    """What a shop sees of a distributor's product: no alert threshold."""
+
+    class Meta:
+        model = Stock
+        fields = ["id", "produit", "description", "unite", "quantite"]
 
 
 class MouvementSerializer(serializers.ModelSerializer):
