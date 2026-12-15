@@ -49,6 +49,7 @@ class ApiClient {
     try {
       user = AppUser.fromJson(data);
     } on FormatException catch (error) {
+      await logout();
       throw ApiException(0, error.message);
     }
     if (user.role != expectedRole) {
@@ -61,12 +62,14 @@ class ApiClient {
 
     final access = data['access'];
     final refresh = data['refresh'];
-    if (access is String && access.isNotEmpty) {
-      await saveTokens(
-        access: access,
-        refresh: refresh is String ? refresh : access,
-      );
+    if (access is! String ||
+        access.isEmpty ||
+        refresh is! String ||
+        refresh.isEmpty) {
+      await logout();
+      throw ApiException(502, 'Réponse de connexion sans jetons valides.');
     }
+    await saveTokens(access: access, refresh: refresh);
     final loadSessionData = Api.onSessionReady;
     if (loadSessionData != null) unawaited(loadSessionData());
     return data;

@@ -11,36 +11,33 @@ import 'package:shared_preferences/shared_preferences.dart';
 const _delaiRequete = Duration(seconds: 20);
 
 /// Fixed address, when given: `flutter run --dart-define=API_URL=http://...`.
-const _configuredBaseUrl = String.fromEnvironment('API_URL');
+const _apiUrlFromBuild = String.fromEnvironment('API_URL');
 
-/// Traefik on the infra VM, reachable through Tailscale.
-const _passerelleTailscale = 'http://100.109.241.111:8088';
+String? _apiUrlOverrideForTesting;
 
-/// Address that answered last: tried first and kept across restarts.
-String customBaseUrl = '';
-
-/// Tried in order until one answers; the winner becomes [customBaseUrl].
-List<String> get _candidateBaseUrls => <String>[
-  _configuredBaseUrl, // an explicit --dart-define always wins
-  customBaseUrl, // then the address that answered last time
-  _passerelleTailscale,
-  'http://100.109.241.111', // same gateway on port 80
-  'http://10.0.2.2:8088', // Android emulator -> host machine
-  'http://127.0.0.1:8088', // desktop, or services on this machine
-].map(_sansSlashFinal).where((url) => url.isNotEmpty).toSet().toList();
+List<String> get _candidateBaseUrls {
+  final configured = _apiUrlOverrideForTesting ?? _apiUrlFromBuild;
+  final url = _sansSlashFinal(configured.trim());
+  return url.isEmpty ? <String>[] : <String>[url];
+}
 
 String _sansSlashFinal(String url) => url.replaceFirst(RegExp(r'/$'), '');
 
-String get baseUrl => _candidateBaseUrls.first;
+String get baseUrl {
+  final candidates = _candidateBaseUrls;
+  return candidates.isEmpty ? '' : candidates.first;
+}
+
+@visibleForTesting
+set apiUrlForTesting(String? url) => _apiUrlOverrideForTesting = url;
 
 /// Addresses a request is allowed to try.
 ///
-/// Without a session we probe the whole list to find a reachable server. With
-/// a session we must stay on the server that issued the token: switching would
-/// get the token rejected elsewhere and log the user out without warning.
+/// A session always stays on the explicitly configured server that issued its
+/// token; the client never falls back to another environment or host.
 @visibleForTesting
 List<String> adressesCandidates({required bool avecSession}) =>
-    avecSession ? [baseUrl] : _candidateBaseUrls;
+    _candidateBaseUrls;
 
 class ApiException implements Exception {
   final int status; // 0 = no connection, 401 = login needed, 409 = conflict
@@ -64,12 +61,18 @@ class Api {
   static Future<void> Function()? onSessionReady;
   static const _storage = FlutterSecureStorage();
   static Future<void>? _refreshing;
+  static http.Client _httpClient = http.Client();
+
+  @visibleForTesting
+  static set httpClientForTesting(http.Client client) {
+    _httpClient = client;
+  }
 
   // ---------- session (survives app restart) ----------
   static Future<void> chargerSession() async {
     final p = await SharedPreferences.getInstance();
-    await p.remove('customBaseUrl'); // ancienne clé des builds à bascule
-    customBaseUrl = p.getString('baseUrl') ?? '';
+    await p.remove('customBaseUrl');
+    await p.remove('baseUrl');
     token = await _storage.read(key: 'access_token') ?? p.getString('token');
     refreshToken = await _storage.read(key: 'refresh_token');
     role = p.getString('role');
@@ -97,14 +100,6 @@ class Api {
     sessionChanges.value++;
   }
 
-  /// Keeps the address that answered, so the next start goes straight to it.
-  static Future<void> _memoriserUrl(String host) async {
-    if (customBaseUrl == host) return;
-    customBaseUrl = host;
-    final p = await SharedPreferences.getInstance();
-    await p.setString('baseUrl', host);
-  }
-
   static bool get connecte => token != null && role != null;
 
   static Future<void> deconnexion() async {
@@ -126,7 +121,18 @@ class Api {
           .join('\n');
     }
     if (data is List && data.isNotEmpty) return '${data.first}';
+    if (data is String && data.isNotEmpty) return data;
     return 'Erreur $status';
+  }
+
+  static dynamic _decodeBody(List<int> bytes) {
+    final texte = utf8.decode(bytes);
+    if (texte.isEmpty) return null;
+    try {
+      return jsonDecode(texte);
+    } catch (_) {
+      return texte;
+    }
   }
 
   static Map<String, String> _fieldErrors(dynamic data) {
@@ -150,22 +156,37 @@ class Api {
       }
 
       try {
-        final response = await http
+        final response = await _httpClient
             .post(
               Uri.parse('$baseUrl/api/auth/refresh/'),
               headers: const {'Content-Type': 'application/json'},
               body: jsonEncode({'refresh': savedRefresh}),
             )
             .timeout(const Duration(seconds: 10));
+        final data = _decodeBody(response.bodyBytes);
         if (response.statusCode < 200 || response.statusCode >= 300) {
-          await deconnexion();
-          throw ApiException(401, 'Votre session a expiré. Reconnectez-vous.');
-        }
-        final data = jsonDecode(utf8.decode(response.bodyBytes));
-        if (data is! Map || data['access'] is! String) {
-          await deconnexion();
+          final message = _message(data, response.statusCode);
+          if (kDebugMode) {
+            debugPrint(
+              'JWT refresh failed (HTTP ${response.statusCode}): $message',
+            );
+          }
+          if (response.statusCode == 400 ||
+              response.statusCode == 401 ||
+              response.statusCode == 403) {
+            await deconnexion();
+          }
           throw ApiException(
-            401,
+            response.statusCode,
+            message,
+            fieldErrors: _fieldErrors(data),
+          );
+        }
+        if (data is! Map ||
+            data['access'] is! String ||
+            (data['access'] as String).isEmpty) {
+          throw ApiException(
+            502,
             'Réponse de renouvellement de session invalide.',
           );
         }
@@ -204,6 +225,12 @@ class Api {
     bool retriedAfterRefresh = false,
   }) async {
     final candidateUrls = adressesCandidates(avecSession: token != null);
+    if (candidateUrls.isEmpty) {
+      throw ApiException(
+        0,
+        'Aucune URL API configurée. Définissez API_URL au lancement.',
+      );
+    }
     http.Response? r;
 
     for (final host in candidateUrls) {
@@ -217,26 +244,25 @@ class Api {
       try {
         switch (methode) {
           case 'POST':
-            r = await http
+            r = await _httpClient
                 .post(uri, headers: headers, body: body)
                 .timeout(_delaiRequete);
             break;
           case 'PATCH':
-            r = await http
+            r = await _httpClient
                 .patch(uri, headers: headers, body: body)
                 .timeout(_delaiRequete);
             break;
           case 'DELETE':
-            r = await http
+            r = await _httpClient
                 .delete(uri, headers: headers)
                 .timeout(_delaiRequete);
             break;
           default:
-            r = await http
+            r = await _httpClient
                 .get(uri, headers: headers)
                 .timeout(_delaiRequete);
         }
-        await _memoriserUrl(host);
         break;
       } catch (_) {
         continue;
@@ -250,17 +276,14 @@ class Api {
       );
     }
 
-    final texte = utf8.decode(r.bodyBytes);
-    dynamic data;
-    if (texte.isNotEmpty) {
-      try {
-        data = jsonDecode(texte);
-      } catch (_) {}
-    }
+    final data = _decodeBody(r.bodyBytes);
     if (r.statusCode >= 200 && r.statusCode < 300) return data;
     if (r.statusCode == 401 &&
         token != null &&
         chemin != '/api/auth/refresh/') {
+      if (kDebugMode) {
+        debugPrint('API $chemin returned HTTP 401: ${_message(data, 401)}');
+      }
       if (!retriedAfterRefresh && refreshToken != null) {
         await _refreshSession();
         return _requete(
@@ -293,8 +316,15 @@ class Api {
       '/api/auth/login/',
       corps: {'username': username, 'password': password},
     );
-    token = d['access'];
-    refreshToken = d['refresh'];
+    if (d is! Map ||
+        d['access'] is! String ||
+        (d['access'] as String).isEmpty ||
+        d['refresh'] is! String ||
+        (d['refresh'] as String).isEmpty) {
+      throw ApiException(502, 'Réponse de connexion sans jetons valides.');
+    }
+    token = d['access'] as String;
+    refreshToken = d['refresh'] as String;
     role = d['role'];
     userId = d['id'];
     await _sauverSession();

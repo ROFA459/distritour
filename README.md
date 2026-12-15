@@ -12,15 +12,12 @@ L’application utilise `packages/shared` via une dépendance locale
 (`../../packages/shared`). La connexion vérifie le rôle du compte auprès de
 l’API avant de conserver les jetons : `merchant` pour l’espace commerçant et
 `driver` pour l’espace distributeur. L’URL de l’API peut être fixée avec
-`--dart-define=API_URL=http://…`. Sans elle, l’app essaie dans l’ordre la
-dernière adresse qui a répondu, la passerelle Tailscale de production
-(`100.109.241.111:8088`, puis le port 80), `10.0.2.2:8088` (émulateur Android)
-et `127.0.0.1:8088` (bureau). L’adresse qui répond est mémorisée.
-`driver` pour l’espace distributeur. La connexion à l’API conserve l’URL
-URLs des services configurables avec `API_AUTH_BASE_URL`,
-`API_CLIENT_BASE_URL` et `API_LIVREUR_BASE_URL`. Les valeurs par défaut
-pointent directement, via Tailscale, vers les trois serveurs d'application;
-`API_BASE_URL` reste disponible comme passerelle de repli.
+`--dart-define=API_URL=http://…`. L’application ne choisit plus d’adresse
+automatiquement : sans configuration, les requêtes échouent avec un message
+explicite. Pour le déploiement décrit ci-dessous, configurez l’adresse
+accessible du serveur infra sur le port `8088`; pour un backend local, passez
+explicitement l’adresse locale voulue. Les anciennes adresses locales et URLs
+legacy sur le port `8088` mémorisées sont supprimées au démarrage.
 ## Déploiement 4 serveurs via Tailscale
 Sur chaque serveur, copier `services\.env.example` vers `services\.env` et
 utiliser le même fichier `.env` sur tous les serveurs. Il contient les
@@ -118,15 +115,12 @@ Pop-Location
 
 ```powershell
 Push-Location apps\client
-flutter run -d windows --dart-define=API_BASE_URL=http://100.109.241.111:8088
+flutter run -d windows --dart-define=API_URL=http://<IP-serveur-infra>:8088
 Pop-Location
 ```
 
-Le téléphone doit aussi être connecté au même tailnet. Au besoin, chaque
-adresse de service peut être remplacée avec les `--dart-define` correspondants.
-Pour Android Emulator avec un backend local, remplacer les trois adresses par
-`http://10.0.2.2:8000`, `http://10.0.2.2:8001`, et
-`http://10.0.2.2:8002`.
+Le téléphone doit aussi être connecté au même tailnet. Pour Android Emulator
+avec un backend local, configurez explicitement la passerelle locale :
 
 ```powershell
 flutter run --dart-define=API_URL=http://10.0.2.2:8088
