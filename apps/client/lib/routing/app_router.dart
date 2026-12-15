@@ -17,7 +17,7 @@ final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
 
 final GoRouter appRouter = GoRouter(
   navigatorKey: _rootNavigatorKey,
-  initialLocation: AppRoutes.welcome,
+  initialLocation: AppRoutes.accueil,
   routes: [
     GoRoute(path: AppRoutes.welcome, builder: (_, _) => const WelcomeScreen()),
     GoRoute(

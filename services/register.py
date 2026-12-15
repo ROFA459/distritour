@@ -16,7 +16,7 @@ REGLES = {
 }
 
 fiche = {
-    "ID": f"{NOM}-{socket.gethostname()}",
+    "ID": NOM,
     "Name": NOM,
     "Address": ADRESSE,
     "Port": PORT,
@@ -27,6 +27,14 @@ fiche = {
 
 for essai in range(30):
     try:
+        services = requests.get(f"{CONSUL}/v1/agent/services", timeout=3)
+        services.raise_for_status()
+        for service_id, service in services.json().items():
+            if service.get("Service") == NOM and service_id != NOM:
+                requests.put(
+                    f"{CONSUL}/v1/agent/service/deregister/{service_id}",
+                    timeout=3,
+                ).raise_for_status()
         requests.put(f"{CONSUL}/v1/agent/service/register", json=fiche, timeout=3).raise_for_status()
         print("Registered in Consul:", NOM, ADRESSE, PORT)
         break

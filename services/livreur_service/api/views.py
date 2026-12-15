@@ -3,7 +3,7 @@ import random
 
 import requests
 from django.db import IntegrityError, transaction
-from django.db.models import F
+from django.db.models import F, Q
 from rest_framework import viewsets
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.exceptions import ValidationError
@@ -51,7 +51,20 @@ class StockViewSet(viewsets.ModelViewSet):
     permission_classes = [RoleMetier]
 
     def get_queryset(self):
-        qs = Stock.objects.filter(owner_id=int(self.request.user.id)).order_by("produit")  # RG15
+        owner = int(self.request.user.id)
+        role = self.request.auth["role"]
+        if role == "livreur":
+            # Classify stock created before owner_role existed using its authenticated owner.
+            Stock.objects.filter(owner_id=owner, owner_role="client").update(
+                owner_role="livreur"
+            )
+        if self.action == "list" and role == "client":
+            qs = Stock.objects.filter(
+                Q(owner_id=owner, owner_role=role) | Q(owner_role="livreur")
+            )
+        else:
+            qs = Stock.objects.filter(owner_id=owner, owner_role=role)
+        qs = qs.order_by("produit")
         if self.request.query_params.get("faible"):
             qs = qs.filter(quantite__lte=F("seuil_min"))
         return qs
@@ -59,9 +72,14 @@ class StockViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def perform_create(self, serializer):
         owner = int(self.request.user.id)
-        if Stock.objects.filter(owner_id=owner, produit__iexact=serializer.validated_data["produit"]).exists():
+        role = self.request.auth["role"]
+        if Stock.objects.filter(
+            owner_id=owner,
+            owner_role=role,
+            produit__iexact=serializer.validated_data["produit"],
+        ).exists():
             raise ValidationError({"produit": "Produit déjà enregistré: modifiez-le au lieu de créer un doublon"})
-        stock = serializer.save(owner_id=owner)
+        stock = serializer.save(owner_id=owner, owner_role=role)
         journaliser(stock, stock.quantite, "création")
 
     @transaction.atomic

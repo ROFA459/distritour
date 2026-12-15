@@ -431,7 +431,7 @@ class _MerchantNewDemandeScreenState extends State<MerchantNewDemandeScreen> {
                         if (!context.mounted) return;
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text('Veuillez vous connecter pour créer une demande.\n$e'),
+                            content: Text('Erreur: $e'),
                             backgroundColor: Colors.red,
                             behavior: SnackBarBehavior.floating,
                           ),

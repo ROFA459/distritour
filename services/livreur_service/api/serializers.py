@@ -8,8 +8,17 @@ class StockSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Stock
-        fields = ["id", "owner_id", "produit", "description", "quantite", "seuil_min", "faible"]
-        read_only_fields = ["owner_id"]
+        fields = [
+            "id",
+            "owner_id",
+            "owner_role",
+            "produit",
+            "description",
+            "quantite",
+            "seuil_min",
+            "faible",
+        ]
+        read_only_fields = ["owner_id", "owner_role"]
 
 
 class MouvementSerializer(serializers.ModelSerializer):

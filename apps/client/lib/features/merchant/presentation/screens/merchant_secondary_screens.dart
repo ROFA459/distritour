@@ -42,71 +42,78 @@ class MerchantStockScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Consumer<MerchantDataController>(
-      builder: (context, state, _) => merchantPage(
-        title: 'Mon stock',
-        subtitle: 'Anticipez vos prochains besoins.',
-        children: [
-          AppCard(
-            backgroundColor: AppColors.nightBrown,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '3 produits à surveiller',
-                  style: AppTextStyles.titleSmall.copyWith(
-                    color: AppColors.white,
+      builder: (context, state, _) {
+        final produitsASurveiller = state.stockItems
+            .where((product) => product.quantite < 5)
+            .length;
+        return merchantPage(
+          title: 'Mon stock',
+          subtitle: 'Anticipez vos prochains besoins.',
+          children: [
+            AppCard(
+              backgroundColor: AppColors.nightBrown,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '$produitsASurveiller produits à surveiller',
+                    style: AppTextStyles.titleSmall.copyWith(
+                      color: AppColors.white,
+                    ),
                   ),
-                ),
-                SizedBox(height: 6.h),
-                Text(
-                  'Préparez votre réapprovisionnement.',
-                  style: AppTextStyles.bodySmall.copyWith(
-                    color: AppColors.white,
+                  SizedBox(height: 6.h),
+                  Text(
+                    'Préparez votre réapprovisionnement.',
+                    style: AppTextStyles.bodySmall.copyWith(
+                      color: AppColors.white,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          SizedBox(height: 14.h),
-          ...state.stockItems.map(
-            (p) => Padding(
-              padding: EdgeInsets.only(bottom: 8.h),
-              child: AppCard(
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${p.nom} · ${p.description}',
-                            style: AppTextStyles.titleSmall,
-                          ),
-                          Text(
-                            '${p.quantite} unités restantes',
-                            style: AppTextStyles.bodySmall,
-                          ),
-                        ],
+            SizedBox(height: 14.h),
+            ...state.stockItems.map(
+              (p) => Padding(
+                padding: EdgeInsets.only(bottom: 8.h),
+                child: AppCard(
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${p.nom} · ${p.description}',
+                              style: AppTextStyles.titleSmall,
+                            ),
+                            Text(
+                              '${p.quantite} unités restantes',
+                              style: AppTextStyles.bodySmall,
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    StatusBadge(
-                      label: p.quantite < 5 ? 'À commander' : 'Stock suffisant',
-                      type: p.quantite < 5
-                          ? StatusBadgeType.warning
-                          : StatusBadgeType.success,
-                    ),
-                  ],
+                      StatusBadge(
+                        label: p.quantite < 5
+                            ? 'À commander'
+                            : 'Stock suffisant',
+                        type: p.quantite < 5
+                            ? StatusBadgeType.warning
+                            : StatusBadgeType.success,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-          SizedBox(height: 10.h),
-          AppButton(
-            text: 'Préparer une demande',
-            onPressed: () => context.push(AppRoutes.nouvelleDemande),
-          ),
-        ],
-      ),
+            SizedBox(height: 10.h),
+            AppButton(
+              text: 'Préparer une demande',
+              onPressed: () => context.push(AppRoutes.nouvelleDemande),
+            ),
+          ],
+        );
+      },
     );
   }
 }

@@ -4,7 +4,7 @@ x-env: &env
   DB_PASSWORD: ${DB_PASSWORD:-distritour}
   CONSUL_URL: http://${INFRA_IP}:8500
   RABBITMQ_URL: amqp://guest:guest@${INFRA_IP}:5672/
-  SERVICE_ADDRESS: ${MY_IP}
+  SERVICE_ADDRESS: ${LIVREUR_TAILSCALE_IP:-100.86.107.34}
 
 services:
   livreur:

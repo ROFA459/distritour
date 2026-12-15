@@ -4,10 +4,11 @@ import '../models/distributor_models.dart';
 import '../models/merchant_models.dart';
 import 'distributor_repositories.dart';
 
-class ApiDistributorRepository extends ChangeNotifier implements DistributorRepository {
+class ApiDistributorRepository extends ChangeNotifier
+    implements DistributorRepository {
   @override
   Future<List<Demande>> getDemandes() async {
-    final list = await Api.mesDemandes();
+    final list = await Api.demandesProches(36.75, 3.05, rayon: 50);
     return list.map<Demande>((item) {
       final map = item as Map<String, dynamic>;
       final rawLignes = (map['lignes'] as List?) ?? [];
@@ -39,6 +40,7 @@ class ApiDistributorRepository extends ChangeNotifier implements DistributorRepo
         statut: status,
         commerce: 'Commerçant #${map['client_id'] ?? ''}',
         isUrgent: map['urgence'] == 'aujourdhui' || map['urgence'] == 'urgent',
+        distanceKm: (map['distance_km'] as num?)?.toDouble() ?? 0,
         lignes: listLignes,
       );
     }).toList();
@@ -47,6 +49,9 @@ class ApiDistributorRepository extends ChangeNotifier implements DistributorRepo
   @override
   Future<Demande> updateDemandeStatus(String id, StatutDemande status) async {
     final numId = int.tryParse(id) ?? 0;
+    if (numId <= 0) {
+      throw ApiException(400, 'Identifiant de demande invalide.');
+    }
     if (status == StatutDemande.enCours) {
       await Api.accepter(numId);
     } else if (status == StatutDemande.livree) {
@@ -70,6 +75,9 @@ class ApiDistributorRepository extends ChangeNotifier implements DistributorRepo
   @override
   Future<void> confirmerLivraison(String id) async {
     final numId = int.tryParse(id) ?? 0;
+    if (numId <= 0) {
+      throw ApiException(400, 'Identifiant de demande invalide.');
+    }
     await Api.livrer(numId);
     notifyListeners();
   }
@@ -89,7 +97,9 @@ class ApiDistributorRepository extends ChangeNotifier implements DistributorRepo
       return Arret(
         id: map['id'].toString(),
         commerce: 'Commerce #${map['client_id'] ?? ''}',
-        products: productsList.isEmpty ? const ['Produits divers'] : productsList,
+        products: productsList.isEmpty
+            ? const ['Produits divers']
+            : productsList,
         distanceKm: (map['distance_km'] as num?)?.toDouble() ?? 1.5,
         isUrgent: map['urgence'] == 'aujourdhui' || map['urgence'] == 'urgent',
         isDelivered: isLivree,
@@ -121,7 +131,11 @@ class ApiDistributorRepository extends ChangeNotifier implements DistributorRepo
     if (numId != null && numId > 0) {
       await Api.ajusterStock(numId, produit.quantity);
     } else {
-      await Api.ajouterProduit(produit.name, produit.quantity, seuilMin: produit.alertThreshold);
+      await Api.ajouterProduit(
+        produit.name,
+        produit.quantity,
+        seuilMin: produit.alertThreshold,
+      );
     }
     notifyListeners();
   }
@@ -140,7 +154,9 @@ class ApiDistributorRepository extends ChangeNotifier implements DistributorRepo
       return Arret(
         id: map['id'].toString(),
         commerce: 'Commerce #${map['client_id'] ?? ''}',
-        products: productsList.isEmpty ? const ['Produits divers'] : productsList,
+        products: productsList.isEmpty
+            ? const ['Produits divers']
+            : productsList,
         distanceKm: (map['distance_km'] as num?)?.toDouble() ?? 1.5,
         isUrgent: map['urgence'] == 'aujourdhui' || map['urgence'] == 'urgent',
         isDelivered: map['statut'] == 'livree',

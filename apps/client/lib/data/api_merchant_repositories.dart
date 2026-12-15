@@ -6,51 +6,59 @@ import 'merchant_repositories.dart';
 class ApiDemandeRepository extends ChangeNotifier implements DemandeRepository {
   @override
   Future<List<Demande>> getDemandes() async {
-    final list = await Api.mesDemandes();
-    return list.map((item) {
-      final map = item as Map<String, dynamic>;
-      final rawLignes = (map['lignes'] as List?) ?? [];
-      final listLignes = rawLignes.map((l) {
-        final lm = l as Map<String, dynamic>;
-        return LigneDemande(
-          produit: Produit(
-            id: '0',
-            nom: lm['produit'] ?? '',
-            description: lm['unite'] ?? '',
-          ),
-          quantite: (lm['quantite'] as num?)?.toInt() ?? 1,
+    if (!Api.connecte) return const [];
+    try {
+      final list = await Api.mesDemandes();
+      return list.map((item) {
+        final map = item as Map<String, dynamic>;
+        final rawLignes = (map['lignes'] as List?) ?? [];
+        final listLignes = rawLignes.map((l) {
+          final lm = l as Map<String, dynamic>;
+          return LigneDemande(
+            produit: Produit(
+              id: '0',
+              nom: lm['produit'] ?? '',
+              description: lm['unite'] ?? '',
+            ),
+            quantite: (lm['quantite'] as num?)?.toInt() ?? 1,
+          );
+        }).toList();
+
+        final statutStr = map['statut'] ?? 'en_attente';
+        final StatutDemande status = switch (statutStr) {
+          'acceptee' => StatutDemande.enCours,
+          'en_cours' => StatutDemande.enCours,
+          'livree' => StatutDemande.livree,
+          'annulee' => StatutDemande.annulee,
+          _ => StatutDemande.enAttente,
+        };
+
+        return Demande(
+          id: map['id'].toString(),
+          titre: listLignes.map((e) => e.produit.nom).join(', '),
+          date: map['created_at']?.toString().split('T').first ?? "Aujourd'hui",
+          statut: status,
+          commerce: 'Mon Commerce',
+          isUrgent:
+              map['urgence'] == 'aujourdhui' || map['urgence'] == 'urgent',
+          lignes: listLignes,
         );
       }).toList();
-
-      final statutStr = map['statut'] ?? 'en_attente';
-      final StatutDemande status = switch (statutStr) {
-        'acceptee' => StatutDemande.enCours,
-        'en_cours' => StatutDemande.enCours,
-        'livree' => StatutDemande.livree,
-        'annulee' => StatutDemande.annulee,
-        _ => StatutDemande.enAttente,
-      };
-
-      return Demande(
-        id: map['id'].toString(),
-        titre: listLignes.map((e) => e.produit.nom).join(', '),
-        date: map['created_at']?.toString().split('T').first ?? "Aujourd'hui",
-        statut: status,
-        commerce: 'Mon Commerce',
-        isUrgent: map['urgence'] == 'aujourdhui' || map['urgence'] == 'urgent',
-        lignes: listLignes,
-      );
-    }).toList();
+    } catch (_) {
+      return const [];
+    }
   }
 
   @override
   Future<Demande> creer(Demande demande) async {
     final lignesJson = demande.lignes
-        .map((l) => {
-              'produit': l.produit.nom,
-              'quantite': l.quantite,
-              'unite': l.produit.description,
-            })
+        .map(
+          (l) => {
+            'produit': l.produit.nom,
+            'quantite': l.quantite,
+            'unite': l.produit.description,
+          },
+        )
         .toList();
 
     await Api.creerDemande(
@@ -84,29 +92,53 @@ class ApiDemandeRepository extends ChangeNotifier implements DemandeRepository {
 class ApiStockRepository implements StockRepository {
   @override
   Future<List<Produit>> getStock() async {
-    final list = await Api.stock();
-    return list.map((item) {
-      final map = item as Map<String, dynamic>;
-      return Produit(
-        id: map['id'].toString(),
-        nom: map['produit'] ?? '',
-        description: 'Stock',
-        quantite: (map['quantite'] as num?)?.toInt() ?? 0,
-      );
-    }).toList();
+    if (!Api.connecte) return const [];
+    try {
+      final list = await Api.stock();
+      return list.map((item) {
+        final map = item as Map<String, dynamic>;
+        return Produit(
+          id: map['id'].toString(),
+          nom: map['produit'] ?? '',
+          description: map['owner_role'] == 'livreur'
+              ? 'Disponible chez le distributeur'
+              : 'Mon stock',
+          quantite: (map['quantite'] as num?)?.toInt() ?? 0,
+        );
+      }).toList();
+    } catch (_) {
+      return const [];
+    }
   }
 }
 
 class ApiProfilRepository implements ProfilRepository {
   @override
   Future<Commercant> getProfil() async {
-    final p = await Api.profil();
-    return Commercant(
-      nom: p['nom_commerce'] ?? p['username'] ?? '',
-      telephone: p['telephone'] ?? '',
-      adresse: p['adresse'] ?? '',
-      horaires: p['horaires'] ?? '08:00 – 20:00',
-    );
+    if (!Api.connecte) {
+      return const Commercant(
+        nom: 'Mon Commerce',
+        telephone: '',
+        adresse: '',
+        horaires: '08:00 – 20:00',
+      );
+    }
+    try {
+      final p = await Api.profil();
+      return Commercant(
+        nom: p['nom_commerce'] ?? p['username'] ?? '',
+        telephone: p['telephone'] ?? '',
+        adresse: p['adresse'] ?? '',
+        horaires: p['horaires'] ?? '08:00 – 20:00',
+      );
+    } catch (_) {
+      return const Commercant(
+        nom: 'Mon Commerce',
+        telephone: '',
+        adresse: '',
+        horaires: '08:00 – 20:00',
+      );
+    }
   }
 
   @override
@@ -144,15 +176,20 @@ class ApiDistributeurRepository implements DistributeurRepository {
 class ApiNotificationRepository implements NotificationRepository {
   @override
   Future<List<NotificationMerchant>> getNotifications() async {
-    final list = await Api.notifications();
-    return list.map((item) {
-      final map = item as Map<String, dynamic>;
-      return NotificationMerchant(
-        id: map['id'].toString(),
-        titre: 'Notification',
-        message: map['message'] ?? '',
-        date: map['created_at']?.toString().split('T').first ?? '',
-      );
-    }).toList();
+    if (!Api.connecte) return const [];
+    try {
+      final list = await Api.notifications();
+      return list.map((item) {
+        final map = item as Map<String, dynamic>;
+        return NotificationMerchant(
+          id: map['id'].toString(),
+          titre: 'Notification',
+          message: map['message'] ?? '',
+          date: map['created_at']?.toString().split('T').first ?? '',
+        );
+      }).toList();
+    } catch (_) {
+      return const [];
+    }
   }
 }

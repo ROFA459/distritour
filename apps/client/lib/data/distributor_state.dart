@@ -21,6 +21,7 @@ class DistributorDataController extends ChangeNotifier {
   Tournee? tournee;
   ProfilDistributeur? profil;
   bool loading = false;
+  String? error;
   double searchRadiusKm = 25;
   ChangeNotifier? _repositoryNotifier;
   bool _disposed = false;
@@ -32,23 +33,40 @@ class DistributorDataController extends ChangeNotifier {
 
   Future<void> load() async {
     loading = true;
+    error = null;
     notifyListeners();
+    final errors = <String>[];
+    await Future.wait([
+      _loadSection('Demandes', () async {
+        demandes = await repository.getDemandes();
+      }, errors),
+      _loadSection('Arrêts', () async {
+        arrets = await repository.getArrets();
+      }, errors),
+      _loadSection('Stock', () async {
+        stock = await repository.getStock();
+      }, errors),
+      _loadSection('Tournée', () async {
+        tournee = await repository.getTournee();
+      }, errors),
+      _loadSection('Profil', () async {
+        profil = await repository.getProfil();
+      }, errors),
+    ]);
+    error = errors.isEmpty ? null : errors.join('\n');
+    loading = false;
+    notifyListeners();
+  }
+
+  Future<void> _loadSection(
+    String section,
+    Future<void> Function() load,
+    List<String> errors,
+  ) async {
     try {
-      final results = await Future.wait<Object>([
-        repository.getDemandes(),
-        repository.getArrets(),
-        repository.getStock(),
-        repository.getTournee(),
-        repository.getProfil(),
-      ]);
-      demandes = results[0] as List<Demande>;
-      arrets = results[1] as List<Arret>;
-      stock = results[2] as List<ProduitStock>;
-      tournee = results[3] as Tournee;
-      profil = results[4] as ProfilDistributeur;
-    } finally {
-      loading = false;
-      notifyListeners();
+      await load();
+    } on Exception catch (exception) {
+      errors.add('$section: $exception');
     }
   }
 
@@ -84,15 +102,20 @@ class DistributorDataController extends ChangeNotifier {
   }
 
   Future<void> _reloadSharedData() async {
-    final loaded = await Future.wait<Object>([
-      repository.getDemandes(),
-      repository.getArrets(),
-      repository.getTournee(),
+    final errors = <String>[];
+    await Future.wait([
+      _loadSection('Demandes', () async {
+        demandes = await repository.getDemandes();
+      }, errors),
+      _loadSection('Arrêts', () async {
+        arrets = await repository.getArrets();
+      }, errors),
+      _loadSection('Tournée', () async {
+        tournee = await repository.getTournee();
+      }, errors),
     ]);
     if (_disposed) return;
-    demandes = loaded[0] as List<Demande>;
-    arrets = loaded[1] as List<Arret>;
-    tournee = loaded[2] as Tournee;
+    if (errors.isNotEmpty) error = errors.join('\n');
     notifyListeners();
   }
 

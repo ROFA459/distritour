@@ -12,8 +12,39 @@ L’application utilise `packages/shared` via une dépendance locale
 (`../../packages/shared`). La connexion vérifie le rôle du compte auprès de
 l’API avant de conserver les jetons : `merchant` pour l’espace commerçant et
 `driver` pour l’espace distributeur. La connexion à l’API conserve l’URL
-configurable `API_BASE_URL` (par défaut `http://127.0.0.1:8088`, le proxy Docker
-Traefik).
+URLs des services configurables avec `API_AUTH_BASE_URL`,
+`API_CLIENT_BASE_URL` et `API_LIVREUR_BASE_URL`. Les valeurs par défaut
+pointent directement, via Tailscale, vers les trois serveurs d'application;
+`API_BASE_URL` reste disponible comme passerelle de repli.
+
+## Déploiement 4 serveurs via Tailscale
+
+Sur chaque serveur, copier `services\.env.example` vers `services\.env` et
+utiliser le même fichier `.env` sur tous les serveurs. Il contient les
+adresses Tailscale de cette installation :
+
+| Serveur | Variable | IP |
+|---|---|---|
+| 1 (infra, toi) | `INFRA_IP` | `100.109.241.111` |
+| 2 (auth, toi) | `AUTH_TAILSCALE_IP` | `100.127.193.109` |
+| 3 (client, ami) | `CLIENT_TAILSCALE_IP` | `100.97.98.52` |
+| 4 (livreur, ami) | `LIVREUR_TAILSCALE_IP` | `100.86.107.34` |
+
+Garder le même `DB_PASSWORD` partout. Ne pas utiliser d’adresse LAN ou Docker
+pour l’enregistrement Consul.
+
+Lancer les fichiers Compose depuis `services` :
+
+| Serveur | Services | Commande |
+|---|---|---|
+| 1 (toi) | PostgreSQL, RabbitMQ, Consul, Traefik | `docker compose -f docker-compose.server1.yml up -d` |
+| 2 (toi) | auth | `docker compose -f docker-compose.server2.yml up -d --build` |
+| 3 (ami) | client, worker, expirer | `docker compose -f docker-compose.server3.yml up -d --build` |
+| 4 (ami) | livreur | `docker compose -f docker-compose.server4.yml up -d --build` |
+
+Autoriser sur Tailscale/firewall les ports `5432`, `5672`, `8500` entre serveurs,
+et le port `8088` entre Flutter et le serveur infra. Vérifier que PostgreSQL
+et Consul sur le serveur 1 sont prêts avant de démarrer les services 2–4.
 
 ## Authentification JWT
 
@@ -51,16 +82,16 @@ Pop-Location
 
 ```powershell
 Push-Location apps\client
-flutter run -d windows
+flutter run -d windows --dart-define=API_BASE_URL=http://100.109.241.111:8088
 Pop-Location
 ```
 
-Pour un téléphone ou un émulateur, remplacez `windows` par la cible Flutter et
-fournissez l’adresse réseau du serveur, par exemple :
+Le téléphone doit aussi être connecté au même tailnet. Au besoin, chaque
+adresse de service peut être remplacée avec les `--dart-define` correspondants.
+Pour Android Emulator avec un backend local, remplacer les trois adresses par
+`http://10.0.2.2:8000`, `http://10.0.2.2:8001`, et
+`http://10.0.2.2:8002`.
 
-```powershell
-flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8088
-```
 
 ## Analyser le code
 

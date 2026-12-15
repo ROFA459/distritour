@@ -3,8 +3,9 @@ from django.db.models import F
 
 
 class Stock(models.Model):
-    """Products of a shop or of a distributor (RG15)."""
+    """A user's stock; distributor products are visible to shops (RG15)."""
     owner_id = models.IntegerField()
+    owner_role = models.CharField(max_length=10, default="client")
     produit = models.CharField(max_length=100)
     description = models.CharField(max_length=200, blank=True)
     quantite = models.PositiveIntegerField(default=0)   # RG16: never below zero
