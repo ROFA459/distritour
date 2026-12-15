@@ -328,7 +328,9 @@ class _DistributorAddStockScreenState extends State<DistributorAddStockScreen> {
     final state = context.read<DistributorDataController>();
     await state.repository.saveProduit(
       ProduitStock(
-        id: old?.id ?? DateTime.now().microsecondsSinceEpoch.toString(),
+        // Empty id = new product. A generated number would parse as a real
+        // stock id and the repository would PATCH a product that never existed.
+        id: old?.id ?? '',
         name: _name.text.trim(),
         packaging: _packaging.text.trim(),
         quantity: int.parse(_quantity.text),

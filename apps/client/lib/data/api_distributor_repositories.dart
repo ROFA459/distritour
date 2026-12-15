@@ -127,6 +127,7 @@ class ApiDistributorRepository extends ChangeNotifier
 
   @override
   Future<void> saveProduit(ProduitStock produit) async {
+    // Only an id the server gave us means "update"; anything else is a creation.
     final numId = int.tryParse(produit.id);
     if (numId != null && numId > 0) {
       await Api.modifierProduitStock(

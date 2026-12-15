@@ -1,6 +1,7 @@
 from rest_framework import generics
 from rest_framework.permissions import AllowAny
-from rest_framework_simplejwt.views import TokenObtainPairView
+from rest_framework_simplejwt.exceptions import InvalidToken
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from .models import User
 from .serializers import (
@@ -32,6 +33,23 @@ class Livreurs(generics.ListAPIView):
             voulus = [int(i) for i in ids.split(",") if i.strip().isdigit()]
             qs = qs.filter(id__in=voulus)
         return qs
+
+
+class Refresh(TokenRefreshView):
+    """Renew the access token.
+
+    A deleted account (FC4) keeps refresh tokens that still check out
+    cryptographically: SimpleJWT then raises User.DoesNotExist and the client
+    gets a 500, so it cannot tell a dead session from a broken server. Answer
+    401 instead, which is what makes the app clear its session and ask for a
+    new sign-in.
+    """
+
+    def post(self, request, *args, **kwargs):
+        try:
+            return super().post(request, *args, **kwargs)
+        except User.DoesNotExist:
+            raise InvalidToken("Ce compte n'existe plus. Reconnectez-vous.")
 
 
 class Me(generics.RetrieveUpdateDestroyAPIView):

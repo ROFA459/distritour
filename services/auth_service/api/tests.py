@@ -106,3 +106,52 @@ class InscriptionTests(TestCase):
         self.assertEqual(data["nom_commerce"], "Chez Nous")
         self.assertIn("access", data)
         self.assertIn("refresh", data)
+
+
+class RenouvellementTests(TestCase):
+    """FC4: deleting an account must not turn later refreshes into 500s."""
+
+    def setUp(self):
+        self.compte = User.objects.create_user(
+            username="jetable", password=PASSWORD, role="client",
+        )
+
+    def jetons(self):
+        reponse = self.client.post(
+            "/api/auth/login/",
+            {"username": "jetable", "password": PASSWORD},
+            content_type="application/json",
+        )
+        self.assertEqual(reponse.status_code, 200, reponse.content)
+        return reponse.json()
+
+    def rafraichir(self, refresh):
+        return self.client.post(
+            "/api/auth/refresh/",
+            {"refresh": refresh},
+            content_type="application/json",
+        )
+
+    def test_a_valid_refresh_returns_a_new_access_token(self):
+        reponse = self.rafraichir(self.jetons()["refresh"])
+
+        self.assertEqual(reponse.status_code, 200)
+        self.assertIn("access", reponse.json())
+
+    def test_a_refresh_for_a_deleted_account_answers_401_not_500(self):
+        refresh = self.jetons()["refresh"]
+        self.compte.delete()
+
+        reponse = self.rafraichir(refresh)
+
+        self.assertEqual(reponse.status_code, 401, reponse.content)
+        self.assertEqual(reponse.json()["code"], "token_not_valid")
+
+    def test_a_broken_refresh_token_is_refused(self):
+        self.assertEqual(self.rafraichir("n-importe-quoi").status_code, 401)
+
+    def test_a_missing_refresh_token_is_a_bad_request(self):
+        reponse = self.client.post(
+            "/api/auth/refresh/", {}, content_type="application/json",
+        )
+        self.assertEqual(reponse.status_code, 400)
